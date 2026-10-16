@@ -1,4 +1,4 @@
-package com.example.inspectrack.ui.theme
+package com.example.inspectrack.presentation.theme
 
 import androidx.compose.ui.graphics.Color
 
