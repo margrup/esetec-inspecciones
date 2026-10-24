@@ -3,7 +3,7 @@ package com.example.inspectrack.domain.usecase
 import com.example.inspectrack.domain.model.Trabajo
 import com.example.inspectrack.domain.model.Urgencia
 import com.example.inspectrack.domain.repository.TrabajoRepository
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.Duration
@@ -21,7 +21,7 @@ class ObtenerTrabajosPriorizadosUseCaseTest {
     }
 
     @Test
-    fun invoke_ordenaPorUrgenciaYVencimiento() = runBlocking {
+    fun invoke_ordenaPorUrgenciaYVencimiento() = runTest {
         val tNormalLejano = Trabajo(
             id = "normal",
             titulo = "Normal",
