@@ -3,10 +3,11 @@ package com.example.inspectrack.domain.model
 import java.time.Instant
 
 data class Resultado(
-    val id: String,
     val trabajoId: String,
+    val inspectorId: String,
+    val veredicto: Veredicto,
     val observaciones: String,
-    val aprobado: Boolean,
-    val fotos: List<Foto> = emptyList(),
-    val fechaRealizacion: Instant = Instant.now()
+    val fecha: Instant,
+    val sync: SyncEstado,
+    val fotos: List<Foto>
 )

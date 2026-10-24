@@ -1,79 +1,64 @@
 package com.example.inspectrack.domain.usecase
 
+import com.example.inspectrack.domain.model.EstadoTrabajo
 import com.example.inspectrack.domain.model.Trabajo
-import com.example.inspectrack.domain.model.Urgencia
 import com.example.inspectrack.domain.repository.TrabajoRepository
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import java.time.Duration
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 
 class ObtenerTrabajosPriorizadosUseCaseTest {
 
     private val ahora = Instant.parse("2025-03-01T10:00:00Z")
 
     private class FakeTrabajoRepository(
-        private val trabajos: List<Trabajo>
+        private val lista: List<Trabajo>
     ) : TrabajoRepository {
-        override suspend fun getTrabajos(): List<Trabajo> = trabajos
-        override suspend fun getTrabajoById(id: String): Trabajo? = trabajos.find { it.id == id }
+        override fun observarDelInspector(inspectorId: String): Flow<List<Trabajo>> = flowOf(lista)
+        override fun observarTodos(): Flow<List<Trabajo>> = flowOf(lista)
+        override suspend fun obtener(id: String): Trabajo? = lista.find { it.id == id }
+        override suspend fun obtenerPorPit(nroPit: String): Trabajo? = lista.find { it.nroPit == nroPit }
+        override suspend fun guardar(trabajo: Trabajo) {}
     }
 
+    private fun crearTrabajo(id: String, vencimiento: Instant, estado: EstadoTrabajo) = Trabajo(
+        id = id,
+        nroPit = "PIT-$id",
+        pitOrigen = null,
+        servicio = "Electricidad",
+        tipoPedido = "Inspección",
+        direccion = "Calle 123",
+        entreCalles = null,
+        partido = null,
+        cliente = null,
+        nroCliente = null,
+        telefonos = emptyList(),
+        representanteTecnico = null,
+        vencimiento = vencimiento,
+        estado = estado,
+        inspectorId = "insp1",
+        latitud = null,
+        longitud = null
+    )
+
     @Test
-    fun invoke_ordenaPorUrgenciaYVencimiento() = runTest {
-        val tNormalLejano = Trabajo(
-            id = "normal",
-            titulo = "Normal",
-            descripcion = "",
-            direccion = "",
-            fechaVencimiento = ahora.plus(Duration.ofHours(100))
-        )
-        val tVencidoAntiguo = Trabajo(
-            id = "vencido_antiguo",
-            titulo = "Vencido Antiguo",
-            descripcion = "",
-            direccion = "",
-            fechaVencimiento = ahora.minus(Duration.ofHours(24))
-        )
-        val tProximo48h = Trabajo(
-            id = "proximo_48h",
-            titulo = "Próximo 48h",
-            descripcion = "",
-            direccion = "",
-            fechaVencimiento = ahora.plus(Duration.ofHours(12))
-        )
-        val tVencidoReciente = Trabajo(
-            id = "vencido_reciente",
-            titulo = "Vencido Reciente",
-            descripcion = "",
-            direccion = "",
-            fechaVencimiento = ahora.minus(Duration.ofHours(2))
-        )
+    fun priorizarTrabajos_ordenaPorVencimientoYCompletadosAparte() = runTest {
+        val tPendienteLejano = crearTrabajo("p_lejano", ahora.plus(100, ChronoUnit.HOURS), EstadoTrabajo.PENDIENTE)
+        val tPendienteCercano = crearTrabajo("p_cercano", ahora.plus(10, ChronoUnit.HOURS), EstadoTrabajo.PENDIENTE)
+        val tCompletadoCercano = crearTrabajo("c_cercano", ahora.plus(5, ChronoUnit.HOURS), EstadoTrabajo.COMPLETADO)
 
-        // Lista desordenada
-        val repository = FakeTrabajoRepository(
-            listOf(tNormalLejano, tVencidoAntiguo, tProximo48h, tVencidoReciente)
-        )
-        val useCase = ObtenerTrabajosPriorizadosUseCase(repository)
+        val repo = FakeTrabajoRepository(listOf(tPendienteLejano, tCompletadoCercano, tPendienteCercano))
+        val useCase = ObtenerTrabajosPriorizadosUseCase(repo)
 
-        val resultado = useCase(ahora)
+        val resultado = useCase.priorizarTrabajos(listOf(tPendienteLejano, tCompletadoCercano, tPendienteCercano))
 
-        // Verificamos el orden de priorización:
-        // 1. Vencido antiguo (-24h)
-        // 2. Vencido reciente (-2h)
-        // 3. Próximo 48h (+12h)
-        // 4. Normal (+100h)
-        assertEquals(4, resultado.size)
-        assertEquals("vencido_antiguo", resultado[0].id)
-        assertEquals("vencido_reciente", resultado[1].id)
-        assertEquals("proximo_48h", resultado[2].id)
-        assertEquals("normal", resultado[3].id)
-
-        // Verificamos las urgencias asociadas
-        assertEquals(Urgencia.VENCIDO, resultado[0].calcularUrgencia(ahora))
-        assertEquals(Urgencia.VENCIDO, resultado[1].calcularUrgencia(ahora))
-        assertEquals(Urgencia.PROXIMO_48H, resultado[2].calcularUrgencia(ahora))
-        assertEquals(Urgencia.NORMAL, resultado[3].calcularUrgencia(ahora))
+        assertEquals(3, resultado.size)
+        assertEquals("p_cercano", resultado[0].id)   // Pendiente más cercano primero
+        assertEquals("p_lejano", resultado[1].id)    // Pendiente más lejano segundo
+        assertEquals("c_cercano", resultado[2].id)   // Completados al final
     }
 }
