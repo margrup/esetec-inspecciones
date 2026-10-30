@@ -24,7 +24,7 @@ class RegistrarResultadoUseCase(
     ): Result<Resultado> {
         if (!puedeConfirmar(veredicto, observaciones)) {
             return Result.failure(
-                IllegalArgumentException("No se puede confirmar la inspección. Verifique veredicto u observaciones.")
+                IllegalArgumentException("No se puede confirmar la inspección. Verifique el veredicto u observaciones introducidas.")
             )
         }
 

@@ -32,8 +32,8 @@ class RegistrarResultadoUseCaseTest {
     private class FakeResultadoRepository(
         val resultados: MutableList<Resultado> = mutableListOf()
     ) : ResultadoRepository {
-        override fun observar(trabajoId: String): Flow<Resultado?> = flowOf(resultados.find { it.trabajoId == trabajoId })
-        override suspend fun obtener(trabajoId: String): Resultado? = resultados.find { it.trabajoId == trabajoId }
+        override fun observarPorPit(nroPit: String): Flow<Resultado?> = flowOf(resultados.find { it.trabajoId == nroPit })
+        override fun observarPorTrabajo(trabajoId: String): Flow<Resultado?> = flowOf(resultados.find { it.trabajoId == trabajoId })
         override suspend fun registrar(resultado: Resultado) { resultados.add(resultado) }
     }
 

@@ -9,16 +9,11 @@ import kotlinx.coroutines.flow.map
 class ObtenerTrabajosPriorizadosUseCase(
     private val trabajoRepository: TrabajoRepository
 ) {
-    fun observarDelInspector(inspectorId: String): Flow<List<Trabajo>> {
-        return trabajoRepository.observarDelInspector(inspectorId).map { priorizarTrabajos(it) }
-    }
-
-    fun observarTodos(): Flow<List<Trabajo>> {
-        return trabajoRepository.observarTodos().map { priorizarTrabajos(it) }
-    }
-
-    fun priorizarTrabajos(trabajos: List<Trabajo>): List<Trabajo> {
-        val (completados, pendientes) = trabajos.partition { it.estado == EstadoTrabajo.COMPLETADO }
-        return pendientes.sortedBy { it.vencimiento } + completados.sortedBy { it.vencimiento }
+    operator fun invoke(inspectorId: String): Flow<List<Trabajo>> {
+        return trabajoRepository.observarDelInspector(inspectorId).map { trabajos ->
+            trabajos
+                .filter { it.estado == EstadoTrabajo.PENDIENTE }
+                .sortedBy { it.vencimiento }
+        }
     }
 }

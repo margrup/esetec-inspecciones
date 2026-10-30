@@ -32,8 +32,8 @@ class VerHistorialUseCaseTest {
     private class FakeResultadoRepository(
         private val resultados: Map<String, Resultado>
     ) : ResultadoRepository {
-        override fun observar(trabajoId: String): Flow<Resultado?> = flowOf(resultados[trabajoId])
-        override suspend fun obtener(trabajoId: String): Resultado? = resultados[trabajoId]
+        override fun observarPorPit(nroPit: String): Flow<Resultado?> = flowOf(resultados.values.find { it.trabajoId == nroPit })
+        override fun observarPorTrabajo(trabajoId: String): Flow<Resultado?> = flowOf(resultados[trabajoId])
         override suspend fun registrar(resultado: Resultado) {}
     }
 
