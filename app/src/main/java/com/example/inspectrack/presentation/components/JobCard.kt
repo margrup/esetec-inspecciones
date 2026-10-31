@@ -1,0 +1,187 @@
+package com.example.inspectrack.presentation.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.example.inspectrack.domain.model.EstadoTrabajo
+import com.example.inspectrack.domain.model.Resultado
+import com.example.inspectrack.domain.model.SyncEstado
+import com.example.inspectrack.domain.model.Trabajo
+import com.example.inspectrack.domain.model.Urgencia
+import com.example.inspectrack.domain.model.Veredicto
+import com.example.inspectrack.domain.model.urgencia
+import com.example.inspectrack.presentation.theme.InspecTrackTheme
+import com.example.inspectrack.presentation.theme.StatusEnPlazoGreen
+import com.example.inspectrack.presentation.theme.StatusVenceProntoAmber
+import com.example.inspectrack.presentation.theme.StatusVencidoRed
+import java.time.Instant
+
+@Composable
+fun JobCard(
+    trabajo: Trabajo,
+    modifier: Modifier = Modifier,
+    resultado: Resultado? = null,
+    ahora: Instant = Instant.now(),
+    onClick: () -> Unit
+) {
+    val urgenciaCalculada = trabajo.urgencia(ahora)
+    val colorBarraUrgencia = when (urgenciaCalculada) {
+        Urgencia.VENCIDO -> StatusVencidoRed
+        Urgencia.VENCE_PRONTO -> StatusVenceProntoAmber
+        Urgencia.EN_PLAZO -> StatusEnPlazoGreen
+    }
+
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+                .defaultMinSize(minHeight = 48.dp)
+        ) {
+            // Barra lateral de color por urgencia
+            Box(
+                modifier = Modifier
+                    .width(6.dp)
+                    .fillMaxHeight()
+                    .background(colorBarraUrgencia)
+            )
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(12.dp)
+            ) {
+                // Dirección en negrita
+                Text(
+                    text = trabajo.direccion,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                // PIT y Tipo de Pedido / Servicio
+                Text(
+                    text = "PIT: ${trabajo.nroPit} · ${trabajo.servicio} (${trabajo.tipoPedido})",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Chips de Urgencia y Sincronización
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    UrgencyChip(
+                        urgencia = urgenciaCalculada,
+                        vencimiento = trabajo.vencimiento,
+                        ahora = ahora
+                    )
+
+                    if (resultado != null) {
+                        SyncChip(sync = resultado.sync)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+fun JobCardVencidoPreview() {
+    val trabajo = Trabajo(
+        id = "1",
+        nroPit = "2600035871",
+        pitOrigen = null,
+        servicio = "Electricidad",
+        tipoPedido = "Acometida",
+        direccion = "Av. Rivadavia 6120",
+        entreCalles = "Carabobo y Puan",
+        partido = "CABA",
+        cliente = "Carlos Rodríguez",
+        nroCliente = "10203",
+        telefonos = listOf("1144556677"),
+        representanteTecnico = "Ing. Rossi",
+        vencimiento = Instant.now().minusSeconds(86400),
+        estado = EstadoTrabajo.PENDIENTE,
+        inspectorId = "insp1",
+        latitud = -34.6245,
+        longitud = -58.4521
+    )
+    InspecTrackTheme {
+        JobCard(trabajo = trabajo, onClick = {})
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+fun JobCardConResultadoPreview() {
+    val trabajo = Trabajo(
+        id = "2",
+        nroPit = "2600035902",
+        pitOrigen = "2600034871",
+        servicio = "Medición",
+        tipoPedido = "Re-inspección",
+        direccion = "Alberdi 1450",
+        entreCalles = null,
+        partido = "CABA",
+        cliente = "Empresa S.A.",
+        nroCliente = "40506",
+        telefonos = emptyList(),
+        representanteTecnico = null,
+        vencimiento = Instant.now().plusSeconds(18000),
+        estado = EstadoTrabajo.COMPLETADO,
+        inspectorId = "insp1",
+        latitud = null,
+        longitud = null
+    )
+    val resultado = Resultado(
+        trabajoId = "2",
+        inspectorId = "insp1",
+        veredicto = Veredicto.APROBADO,
+        observaciones = "OK",
+        fecha = Instant.now(),
+        sync = SyncEstado.PENDIENTE,
+        fotos = emptyList()
+    )
+    InspecTrackTheme {
+        JobCard(trabajo = trabajo, resultado = resultado, onClick = {})
+    }
+}
