@@ -1,0 +1,156 @@
+package com.example.inspectrack.presentation.supervisor
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.inspectrack.domain.model.EstadoTrabajo
+import com.example.inspectrack.domain.model.Resultado
+import com.example.inspectrack.domain.model.Trabajo
+import com.example.inspectrack.domain.model.Urgencia
+import com.example.inspectrack.domain.model.urgencia
+import com.example.inspectrack.domain.repository.AuthRepository
+import com.example.inspectrack.domain.repository.ConectividadRepository
+import com.example.inspectrack.domain.repository.ResultadoRepository
+import com.example.inspectrack.domain.repository.TrabajoRepository
+import com.example.inspectrack.presentation.UiState
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
+import java.time.Instant
+
+data class ItemTrabajoPanel(
+    val trabajo: Trabajo,
+    val resultado: Resultado? = null,
+    val inspectorNombre: String? = null,
+    val urgencia: Urgencia = Urgencia.EN_PLAZO
+)
+
+class PanelViewModel(
+    private val trabajoRepository: TrabajoRepository,
+    private val resultadoRepository: ResultadoRepository,
+    private val authRepository: AuthRepository,
+    private val conectividadRepository: ConectividadRepository
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow<UiState<List<ItemTrabajoPanel>>>(UiState.Loading)
+    val uiState: StateFlow<UiState<List<ItemTrabajoPanel>>> = _uiState.asStateFlow()
+
+    private val _sinConexion = MutableStateFlow(false)
+    val sinConexion: StateFlow<Boolean> = _sinConexion.asStateFlow()
+
+    private val _zonaSupervisor = MutableStateFlow("CAPITAL")
+    val zonaSupervisor: StateFlow<String> = _zonaSupervisor.asStateFlow()
+
+    private val _contadorPendientes = MutableStateFlow(0)
+    val contadorPendientes: StateFlow<Int> = _contadorPendientes.asStateFlow()
+
+    private val _contadorPorVencer = MutableStateFlow(0)
+    val contadorPorVencer: StateFlow<Int> = _contadorPorVencer.asStateFlow()
+
+    private val _contadorVencidos = MutableStateFlow(0)
+    val contadorVencidos: StateFlow<Int> = _contadorVencidos.asStateFlow()
+
+    private val _inspectorFiltro = MutableStateFlow<String?>(null) // null = Todos
+    val inspectorFiltro: StateFlow<String?> = _inspectorFiltro.asStateFlow()
+
+    private val _filtroPorVencer = MutableStateFlow(false)
+    val filtroPorVencer: StateFlow<Boolean> = _filtroPorVencer.asStateFlow()
+
+    private val _listaInspectores = MutableStateFlow(
+        listOf(
+            "insp1" to "Juan Pérez"
+        )
+    )
+    val listaInspectores: StateFlow<List<Pair<String, String>>> = _listaInspectores.asStateFlow()
+
+    init {
+        observarUsuarioYConectividad()
+    }
+
+    private fun observarUsuarioYConectividad() {
+        authRepository.usuarioActual
+            .onEach { usuario ->
+                if (usuario != null) {
+                    _zonaSupervisor.value = usuario.zona.name
+                }
+            }.launchIn(viewModelScope)
+
+        conectividadRepository.enLinea
+            .onEach { enLinea ->
+                _sinConexion.value = !enLinea
+            }.launchIn(viewModelScope)
+
+        combine(
+            trabajoRepository.observarTodos(),
+            _inspectorFiltro,
+            _filtroPorVencer
+        ) { trabajos, inspectorId, soloPorVencer ->
+            actualizarPanel(trabajos, inspectorId, soloPorVencer)
+        }.launchIn(viewModelScope)
+    }
+
+    fun seleccionarInspectorFiltro(inspectorId: String?) {
+        _inspectorFiltro.value = inspectorId
+    }
+
+    fun toggleFiltroPorVencer() {
+        _filtroPorVencer.value = !_filtroPorVencer.value
+    }
+
+    fun reintentar() {
+        _uiState.value = UiState.Loading
+        viewModelScope.launch {
+            val trabajos = trabajoRepository.observarTodos().firstOrNull() ?: emptyList()
+            actualizarPanel(trabajos, _inspectorFiltro.value, _filtroPorVencer.value)
+        }
+    }
+
+    private suspend fun actualizarPanel(
+        todos: List<Trabajo>,
+        inspectorIdFiltro: String?,
+        soloPorVencer: Boolean
+    ) {
+        val ahora = Instant.now()
+
+        // Contadores globales
+        val pendientesTotal = todos.filter { it.estado == EstadoTrabajo.PENDIENTE }
+        _contadorPendientes.value = pendientesTotal.size
+        _contadorPorVencer.value = pendientesTotal.count { it.urgencia(ahora) == Urgencia.VENCE_PRONTO }
+        _contadorVencidos.value = pendientesTotal.count { it.urgencia(ahora) == Urgencia.VENCIDO }
+
+        // Filtrado de la lista mostrada
+        var filtrados = todos
+        if (inspectorIdFiltro != null) {
+            filtrados = filtrados.filter { it.inspectorId == inspectorIdFiltro }
+        }
+        if (soloPorVencer) {
+            filtrados = filtrados.filter { it.estado == EstadoTrabajo.PENDIENTE && it.urgencia(ahora) == Urgencia.VENCE_PRONTO }
+        }
+
+        if (filtrados.isEmpty()) {
+            _uiState.value = UiState.Empty
+            return
+        }
+
+        val items = filtrados.map { trabajo ->
+            val resultado = if (trabajo.estado == EstadoTrabajo.COMPLETADO) {
+                resultadoRepository.observarPorTrabajo(trabajo.id).firstOrNull()
+            } else null
+
+            val nombreInsp = _listaInspectores.value.find { it.first == trabajo.inspectorId }?.second ?: "Sin asignar"
+
+            ItemTrabajoPanel(
+                trabajo = trabajo,
+                resultado = resultado,
+                inspectorNombre = nombreInsp,
+                urgencia = trabajo.urgencia(ahora)
+            )
+        }
+
+        _uiState.value = UiState.Content(items)
+    }
+}
