@@ -1,0 +1,332 @@
+package com.example.inspectrack.presentation.login
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.example.inspectrack.domain.model.Usuario
+import com.example.inspectrack.presentation.ErrorTipo
+import com.example.inspectrack.presentation.UiState
+import com.example.inspectrack.presentation.components.ConnectivityBanner
+import com.example.inspectrack.presentation.components.PrimaryBottomButton
+import com.example.inspectrack.presentation.theme.InspecTrackTheme
+import com.example.inspectrack.presentation.theme.PrimaryBlue
+
+@Composable
+fun LoginScreen(
+    viewModel: LoginViewModel,
+    onLoginExitoso: (Usuario) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val usuarioInput by viewModel.usuarioInput.collectAsState()
+    val claveInput by viewModel.claveInput.collectAsState()
+    val mostrarClave by viewModel.mostrarClave.collectAsState()
+    val uiState by viewModel.uiState.collectAsState()
+    val sinConexion by viewModel.sinConexion.collectAsState()
+
+    LaunchedEffect(uiState) {
+        if (uiState is UiState.Content) {
+            val usuario = (uiState as UiState.Content<Usuario?>).data
+            if (usuario != null) {
+                onLoginExitoso(usuario)
+            }
+        }
+    }
+
+    LoginContent(
+        usuarioInput = usuarioInput,
+        claveInput = claveInput,
+        mostrarClave = mostrarClave,
+        uiState = uiState,
+        sinConexion = sinConexion,
+        onUsuarioChange = viewModel::actualizarUsuario,
+        onClaveChange = viewModel::actualizarClave,
+        onToggleMostrarClave = viewModel::toggleMostrarClave,
+        onIngresar = viewModel::ingresar,
+        modifier = modifier
+    )
+}
+
+@Composable
+fun LoginContent(
+    usuarioInput: String,
+    claveInput: String,
+    mostrarClave: Boolean,
+    uiState: UiState<Usuario?>,
+    sinConexion: Boolean,
+    onUsuarioChange: (String) -> Unit,
+    onClaveChange: (String) -> Unit,
+    onToggleMostrarClave: () -> Unit,
+    onIngresar: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        bottomBar = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(16.dp)
+            ) {
+                PrimaryBottomButton(
+                    texto = if (uiState is UiState.Loading) "Ingresando..." else "Ingresar",
+                    enabled = uiState !is UiState.Loading,
+                    onClick = onIngresar
+                )
+            }
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            if (sinConexion) {
+                ConnectivityBanner()
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Spacer(modifier = Modifier.height(24.dp))
+
+                // Logo / Ícono InspecTrack
+                Box(
+                    modifier = Modifier
+                        .size(96.dp)
+                        .clip(CircleShape)
+                        .background(PrimaryBlue),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Shield,
+                        contentDescription = "InspecTrack Logo",
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(56.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Text(
+                    text = "InspecTrack",
+                    style = MaterialTheme.typography.displayLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = PrimaryBlue
+                )
+
+                Text(
+                    text = "Gestión de Inspecciones",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Spacer(modifier = Modifier.height(36.dp))
+
+                // Campo Usuario
+                OutlinedTextField(
+                    value = usuarioInput,
+                    onValueChange = onUsuarioChange,
+                    label = { Text("Usuario") },
+                    placeholder = { Text("Ej. jperez") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Person,
+                            contentDescription = null
+                        )
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Text,
+                        imeAction = ImeAction.Next
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Campo Contraseña
+                OutlinedTextField(
+                    value = claveInput,
+                    onValueChange = onClaveChange,
+                    label = { Text("Contraseña") },
+                    placeholder = { Text("••••••••") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Lock,
+                            contentDescription = null
+                        )
+                    },
+                    trailingIcon = {
+                        IconButton(onClick = onToggleMostrarClave) {
+                            Icon(
+                                imageVector = if (mostrarClave) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                contentDescription = if (mostrarClave) "Ocultar contraseña" else "Mostrar contraseña"
+                            )
+                        }
+                    },
+                    singleLine = true,
+                    visualTransformation = if (mostrarClave) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                        imeAction = ImeAction.Done
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Mensajes de Error / Loading
+                when (uiState) {
+                    is UiState.Loading -> {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(36.dp),
+                            color = PrimaryBlue
+                        )
+                    }
+
+                    is UiState.Error -> {
+                        Text(
+                            text = uiState.mensaje,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    else -> {}
+                }
+
+                Spacer(modifier = Modifier.height(24.dp))
+            }
+        }
+    }
+}
+
+// PREVIEWS
+
+@Preview(showBackground = true)
+@Composable
+fun LoginScreenEdicionPreview() {
+    InspecTrackTheme {
+        LoginContent(
+            usuarioInput = "jperez",
+            claveInput = "1234",
+            mostrarClave = false,
+            uiState = UiState.Empty,
+            sinConexion = false,
+            onUsuarioChange = {},
+            onClaveChange = {},
+            onToggleMostrarClave = {},
+            onIngresar = {}
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+fun LoginScreenLoadingPreview() {
+    InspecTrackTheme {
+        LoginContent(
+            usuarioInput = "jperez",
+            claveInput = "1234",
+            mostrarClave = false,
+            uiState = UiState.Loading,
+            sinConexion = false,
+            onUsuarioChange = {},
+            onClaveChange = {},
+            onToggleMostrarClave = {},
+            onIngresar = {}
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+fun LoginScreenErrorCredencialesPreview() {
+    InspecTrackTheme {
+        LoginContent(
+            usuarioInput = "jperez",
+            claveInput = "0000",
+            mostrarClave = false,
+            uiState = UiState.Error("Usuario o contraseña incorrectos", ErrorTipo.GENERICO),
+            sinConexion = false,
+            onUsuarioChange = {},
+            onClaveChange = {},
+            onToggleMostrarClave = {},
+            onIngresar = {}
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+fun LoginScreenPrimerIngresoSinConexionPreview() {
+    InspecTrackTheme {
+        LoginContent(
+            usuarioInput = "jperez",
+            claveInput = "1234",
+            mostrarClave = false,
+            uiState = UiState.Error(
+                mensaje = "Se requiere conexión a Internet para ingresar por primera vez.",
+                tipo = ErrorTipo.PRIMER_INGRESO_SIN_CONEXION
+            ),
+            sinConexion = true,
+            onUsuarioChange = {},
+            onClaveChange = {},
+            onToggleMostrarClave = {},
+            onIngresar = {}
+        )
+    }
+}
