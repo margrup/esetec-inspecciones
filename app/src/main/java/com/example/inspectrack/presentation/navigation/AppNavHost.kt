@@ -16,6 +16,8 @@ import com.example.inspectrack.presentation.inspector.DetalleScreen
 import com.example.inspectrack.presentation.inspector.DetalleViewModel
 import com.example.inspectrack.presentation.inspector.ListaScreen
 import com.example.inspectrack.presentation.inspector.ListaViewModel
+import com.example.inspectrack.presentation.inspector.MapaScreen
+import com.example.inspectrack.presentation.inspector.MapaViewModel
 import com.example.inspectrack.presentation.inspector.RegistrarScreen
 import com.example.inspectrack.presentation.inspector.RegistrarViewModel
 import com.example.inspectrack.presentation.login.LoginScreen
@@ -29,6 +31,7 @@ import com.example.inspectrack.presentation.supervisor.PanelViewModel
 object Rutas {
     const val LOGIN = "login"
     const val LISTA = "lista"
+    const val MAPA = "mapa"
     const val DETALLE = "detalle/{trabajoId}"
     const val REGISTRAR = "registrar/{trabajoId}"
     const val PANEL = "panel"
@@ -96,6 +99,28 @@ fun AppNavHost(
             ListaScreen(
                 viewModel = vm,
                 onTrabajoClick = { trabajoId -> navController.navigate(Rutas.detalle(trabajoId)) },
+                onPerfilClick = cerrarSesion,
+                onMapaClick = {
+                    navController.navigate(Rutas.MAPA) { launchSingleTop = true }
+                }
+            )
+        }
+
+        composable(Rutas.MAPA) {
+            val vm: MapaViewModel = viewModel(
+                factory = ViewModelFactory(container) {
+                    MapaViewModel(
+                        it.obtenerTrabajosPriorizadosUseCase,
+                        it.authRepository,
+                        it.conectividadRepository
+                    )
+                }
+            )
+            MapaScreen(
+                viewModel = vm,
+                onVerDetalleClick = { trabajoId -> navController.navigate(Rutas.detalle(trabajoId)) },
+                // Lista siempre queda debajo del Mapa en el historial, así que volver es sacar el Mapa.
+                onListaClick = { navController.popBackStack(Rutas.LISTA, inclusive = false) },
                 onPerfilClick = cerrarSesion
             )
         }
