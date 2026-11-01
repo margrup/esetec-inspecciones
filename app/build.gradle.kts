@@ -25,7 +25,23 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        // Clave de debug compartida por todo el equipo (está en el repo, en keystore/debug.keystore).
+        // Así todas las compus generan el mismo SHA-1 y la API key restringida de Google funciona
+        // en cualquiera. Son las credenciales públicas estándar de debug de Android: NUNCA usar
+        // esta clave para publicar la app.
+        getByName("debug") {
+            storeFile = rootProject.file("keystore/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("debug")
+        }
         release {
             optimization {
                 enable = true
