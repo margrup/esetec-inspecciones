@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Inbox
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -73,6 +74,7 @@ import java.time.format.DateTimeFormatter
 fun PanelScreen(
     viewModel: PanelViewModel,
     onPerfilClick: () -> Unit,
+    onImportarClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -98,6 +100,7 @@ fun PanelScreen(
         onSeleccionarInspector = viewModel::seleccionarInspectorFiltro,
         onToggleFiltroPorVencer = viewModel::toggleFiltroPorVencer,
         onPerfilClick = onPerfilClick,
+        onImportarClick = onImportarClick,
         onReintentar = viewModel::reintentar,
         modifier = modifier
     )
@@ -119,7 +122,8 @@ fun PanelContent(
     onToggleFiltroPorVencer: () -> Unit,
     onPerfilClick: () -> Unit,
     onReintentar: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onImportarClick: () -> Unit = {}
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -133,6 +137,13 @@ fun PanelContent(
                     )
                 },
                 actions = {
+                    IconButton(onClick = onImportarClick) {
+                        Icon(
+                            imageVector = Icons.Default.UploadFile,
+                            contentDescription = "Importar SEGEN",
+                            tint = MaterialTheme.colorScheme.onPrimary
+                        )
+                    }
                     IconButton(onClick = onPerfilClick) {
                         Icon(
                             imageVector = Icons.Default.AccountCircle,

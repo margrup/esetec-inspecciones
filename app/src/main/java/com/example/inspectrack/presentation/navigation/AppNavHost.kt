@@ -1,0 +1,182 @@
+package com.example.inspectrack.presentation.navigation
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.example.inspectrack.di.AppContainer
+import com.example.inspectrack.domain.model.Rol
+import com.example.inspectrack.presentation.ViewModelFactory
+import com.example.inspectrack.presentation.inspector.DetalleScreen
+import com.example.inspectrack.presentation.inspector.DetalleViewModel
+import com.example.inspectrack.presentation.inspector.ListaScreen
+import com.example.inspectrack.presentation.inspector.ListaViewModel
+import com.example.inspectrack.presentation.inspector.RegistrarScreen
+import com.example.inspectrack.presentation.inspector.RegistrarViewModel
+import com.example.inspectrack.presentation.login.LoginScreen
+import com.example.inspectrack.presentation.login.LoginViewModel
+import com.example.inspectrack.presentation.supervisor.ImportarScreen
+import com.example.inspectrack.presentation.supervisor.ImportarViewModel
+import com.example.inspectrack.presentation.supervisor.PanelScreen
+import com.example.inspectrack.presentation.supervisor.PanelViewModel
+
+/** Rutas de la app. Las que llevan `{trabajoId}` reciben el id del trabajo como argumento. */
+object Rutas {
+    const val LOGIN = "login"
+    const val LISTA = "lista"
+    const val DETALLE = "detalle/{trabajoId}"
+    const val REGISTRAR = "registrar/{trabajoId}"
+    const val PANEL = "panel"
+    const val IMPORTAR = "importar"
+
+    const val ARG_TRABAJO_ID = "trabajoId"
+
+    fun detalle(trabajoId: String) = "detalle/$trabajoId"
+    fun registrar(trabajoId: String) = "registrar/$trabajoId"
+}
+
+@Composable
+fun AppNavHost(
+    container: AppContainer,
+    modifier: Modifier = Modifier,
+    navController: NavHostController = rememberNavController()
+) {
+    val trabajoIdArg = listOf(navArgument(Rutas.ARG_TRABAJO_ID) { type = NavType.StringType })
+
+    // Cierra la sesión y vuelve al Login borrando todo el historial de navegación.
+    val cerrarSesion: () -> Unit = {
+        container.authRepository.cerrarSesion()
+        navController.navigate(Rutas.LOGIN) {
+            popUpTo(0) { inclusive = true }
+        }
+    }
+
+    NavHost(
+        navController = navController,
+        startDestination = Rutas.LOGIN,
+        modifier = modifier
+    ) {
+        composable(Rutas.LOGIN) {
+            val vm: LoginViewModel = viewModel(
+                factory = ViewModelFactory(container) {
+                    LoginViewModel(it.authRepository, it.conectividadRepository)
+                }
+            )
+            LoginScreen(
+                viewModel = vm,
+                onLoginExitoso = { usuario ->
+                    val destino = when (usuario.rol) {
+                        Rol.INSPECTOR -> Rutas.LISTA
+                        Rol.SUPERVISOR -> Rutas.PANEL
+                    }
+                    // Saca el Login del historial para que "atrás" no vuelva a él.
+                    navController.navigate(destino) {
+                        popUpTo(Rutas.LOGIN) { inclusive = true }
+                    }
+                }
+            )
+        }
+
+        // ---------- Inspector ----------
+        composable(Rutas.LISTA) {
+            val vm: ListaViewModel = viewModel(
+                factory = ViewModelFactory(container) {
+                    ListaViewModel(
+                        it.obtenerTrabajosPriorizadosUseCase,
+                        it.authRepository,
+                        it.conectividadRepository
+                    )
+                }
+            )
+            ListaScreen(
+                viewModel = vm,
+                onTrabajoClick = { trabajoId -> navController.navigate(Rutas.detalle(trabajoId)) },
+                onPerfilClick = cerrarSesion
+            )
+        }
+
+        composable(Rutas.DETALLE, arguments = trabajoIdArg) { entry ->
+            val trabajoId = entry.arguments?.getString(Rutas.ARG_TRABAJO_ID).orEmpty()
+            val vm: DetalleViewModel = viewModel(
+                factory = ViewModelFactory(container) {
+                    DetalleViewModel(
+                        trabajoId,
+                        it.trabajoRepository,
+                        it.verHistorialUseCase,
+                        it.resultadoRepository,
+                        it.conectividadRepository
+                    )
+                }
+            )
+            DetalleScreen(
+                viewModel = vm,
+                onBackClick = { navController.popBackStack() },
+                onRegistrarResultadoClick = { id -> navController.navigate(Rutas.registrar(id)) }
+            )
+        }
+
+        composable(Rutas.REGISTRAR, arguments = trabajoIdArg) { entry ->
+            val trabajoId = entry.arguments?.getString(Rutas.ARG_TRABAJO_ID).orEmpty()
+            val vm: RegistrarViewModel = viewModel(
+                factory = ViewModelFactory(container) {
+                    RegistrarViewModel(
+                        trabajoId,
+                        it.registrarResultadoUseCase,
+                        it.trabajoRepository,
+                        it.authRepository,
+                        it.conectividadRepository
+                    )
+                }
+            )
+            RegistrarScreen(
+                viewModel = vm,
+                onCerrarClick = { navController.popBackStack() },
+                // Vuelve directo a la Lista, sacando Detalle y Registrar del historial.
+                onVolverAMisTrabajos = { navController.popBackStack(Rutas.LISTA, inclusive = false) }
+            )
+        }
+
+        // ---------- Supervisor ----------
+        composable(Rutas.PANEL) {
+            val vm: PanelViewModel = viewModel(
+                factory = ViewModelFactory(container) {
+                    PanelViewModel(
+                        it.trabajoRepository,
+                        it.resultadoRepository,
+                        it.authRepository,
+                        it.conectividadRepository
+                    )
+                }
+            )
+            PanelScreen(
+                viewModel = vm,
+                onPerfilClick = cerrarSesion,
+                onImportarClick = { navController.navigate(Rutas.IMPORTAR) }
+            )
+        }
+
+        composable(Rutas.IMPORTAR) {
+            val vm: ImportarViewModel = viewModel(
+                factory = ViewModelFactory(container) {
+                    ImportarViewModel(
+                        it.importarSegenUseCase,
+                        it.asignarTrabajoUseCase,
+                        it.trabajoRepository,
+                        it.authRepository,
+                        it.conectividadRepository
+                    )
+                }
+            )
+            ImportarScreen(
+                viewModel = vm,
+                onBackClick = { navController.popBackStack() },
+                onVerPanelClick = { navController.popBackStack(Rutas.PANEL, inclusive = false) }
+            )
+        }
+    }
+}
