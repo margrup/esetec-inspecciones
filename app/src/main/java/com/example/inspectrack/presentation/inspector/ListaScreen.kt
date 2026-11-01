@@ -38,6 +38,8 @@ import com.example.inspectrack.domain.model.Trabajo
 import com.example.inspectrack.presentation.ErrorTipo
 import com.example.inspectrack.presentation.UiState
 import com.example.inspectrack.presentation.components.ConnectivityBanner
+import com.example.inspectrack.presentation.components.InspectorBottomBar
+import com.example.inspectrack.presentation.components.SeccionInspector
 import com.example.inspectrack.presentation.components.JobCard
 import com.example.inspectrack.presentation.components.SkeletonCard
 import com.example.inspectrack.presentation.components.StateMessage
@@ -50,6 +52,7 @@ fun ListaScreen(
     viewModel: ListaViewModel,
     onTrabajoClick: (String) -> Unit,
     onPerfilClick: () -> Unit,
+    onMapaClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -68,6 +71,7 @@ fun ListaScreen(
         onTrabajoClick = onTrabajoClick,
         onPerfilClick = onPerfilClick,
         onReintentar = viewModel::reintentar,
+        onMapaClick = onMapaClick,
         modifier = modifier
     )
 }
@@ -84,10 +88,18 @@ fun ListaContent(
     onTrabajoClick: (String) -> Unit,
     onPerfilClick: () -> Unit,
     onReintentar: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onMapaClick: () -> Unit = {}
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
+        bottomBar = {
+            InspectorBottomBar(
+                seccionActual = SeccionInspector.LISTA,
+                onListaClick = {},
+                onMapaClick = onMapaClick
+            )
+        },
         topBar = {
             TopAppBar(
                 title = {
