@@ -22,8 +22,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.Cancel
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Directions
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.History
@@ -57,17 +55,15 @@ import com.example.inspectrack.domain.model.Veredicto
 import com.example.inspectrack.domain.model.urgencia
 import com.example.inspectrack.presentation.UiState
 import com.example.inspectrack.presentation.components.ConnectivityBanner
+import com.example.inspectrack.presentation.components.FotosEvidencia
 import com.example.inspectrack.presentation.components.PrimaryBottomButton
 import com.example.inspectrack.presentation.components.SkeletonCard
 import com.example.inspectrack.presentation.components.StateMessage
 import com.example.inspectrack.presentation.components.SyncChip
 import com.example.inspectrack.presentation.components.UrgencyChip
+import com.example.inspectrack.presentation.components.VeredictoChip
 import com.example.inspectrack.presentation.theme.InspecTrackTheme
 import com.example.inspectrack.presentation.theme.PrimaryBlue
-import com.example.inspectrack.presentation.theme.StatusEnPlazoContainer
-import com.example.inspectrack.presentation.theme.StatusEnPlazoGreen
-import com.example.inspectrack.presentation.theme.StatusVencidoContainer
-import com.example.inspectrack.presentation.theme.StatusVencidoRed
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -213,7 +209,7 @@ fun DetalleContent(
                                 .padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
-                            // Franja de urgencia arriba
+                            // Franja de arriba: urgencia si está pendiente, fecha de inspección si se completó
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -225,15 +221,25 @@ fun DetalleContent(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = "Estado de urgencia:",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                UrgencyChip(
-                                    urgencia = trabajo.urgencia(Instant.now()),
-                                    vencimiento = trabajo.vencimiento
-                                )
+                                if (trabajo.estado == EstadoTrabajo.COMPLETADO) {
+                                    Text(
+                                        text = resultadoActual?.let { "Completado el ${formatearFecha(it.fecha)}" }
+                                            ?: "Completado",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    resultadoActual?.let { VeredictoChip(veredicto = it.veredicto) }
+                                } else {
+                                    Text(
+                                        text = "Estado de urgencia:",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    UrgencyChip(
+                                        urgencia = trabajo.urgencia(Instant.now()),
+                                        vencimiento = trabajo.vencimiento
+                                    )
+                                }
                             }
 
                             // Sección Dirección
@@ -410,10 +416,8 @@ fun DetalleContent(
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            VeredictoBadge(veredicto = resultadoAnterior.veredicto)
-                                            val fechaStr = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
-                                                .withZone(ZoneId.systemDefault())
-                                                .format(resultadoAnterior.fecha)
+                                            VeredictoChip(veredicto = resultadoAnterior.veredicto)
+                                            val fechaStr = formatearFecha(resultadoAnterior.fecha)
                                             Text(
                                                 text = fechaStr,
                                                 style = MaterialTheme.typography.bodySmall,
@@ -427,6 +431,11 @@ fun DetalleContent(
                                             text = "Observaciones: ${resultadoAnterior.observaciones.ifBlank { "Sin observaciones" }}",
                                             style = MaterialTheme.typography.bodyMedium
                                         )
+
+                                        if (resultadoAnterior.fotos.isNotEmpty()) {
+                                            Spacer(modifier = Modifier.height(12.dp))
+                                            FotosEvidencia(fotos = resultadoAnterior.fotos)
+                                        }
                                     } else {
                                         Text(
                                             text = "Sin inspección anterior",
@@ -465,10 +474,8 @@ fun DetalleContent(
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            VeredictoBadge(veredicto = resultadoActual.veredicto)
-                                            val fechaStr = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
-                                                .withZone(ZoneId.systemDefault())
-                                                .format(resultadoActual.fecha)
+                                            VeredictoChip(veredicto = resultadoActual.veredicto)
+                                            val fechaStr = formatearFecha(resultadoActual.fecha)
                                             Text(
                                                 text = fechaStr,
                                                 style = MaterialTheme.typography.bodySmall,
@@ -482,6 +489,11 @@ fun DetalleContent(
                                             text = "Observaciones: ${resultadoActual.observaciones.ifBlank { "Sin observaciones" }}",
                                             style = MaterialTheme.typography.bodyMedium
                                         )
+
+                                        if (resultadoActual.fotos.isNotEmpty()) {
+                                            Spacer(modifier = Modifier.height(12.dp))
+                                            FotosEvidencia(fotos = resultadoActual.fotos)
+                                        }
                                     }
                                 }
                             }
@@ -493,46 +505,10 @@ fun DetalleContent(
     }
 }
 
-@Composable
-private fun VeredictoBadge(veredicto: Veredicto) {
-    val (bg, color, icon, text) = when (veredicto) {
-        Veredicto.APROBADO -> Quadruple(
-            StatusEnPlazoContainer,
-            StatusEnPlazoGreen,
-            Icons.Default.CheckCircle,
-            "APROBADO"
-        )
-        Veredicto.RECHAZADO -> Quadruple(
-            StatusVencidoContainer,
-            StatusVencidoRed,
-            Icons.Default.Cancel,
-            "RECHAZADO"
-        )
-    }
+private val FORMATO_FECHA: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm").withZone(ZoneId.systemDefault())
 
-    Row(
-        modifier = Modifier
-            .background(bg, RoundedCornerShape(4.dp))
-            .padding(horizontal = 6.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = color,
-            modifier = Modifier.size(14.dp)
-        )
-        Spacer(modifier = Modifier.width(4.dp))
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            color = color,
-            fontWeight = FontWeight.Bold
-        )
-    }
-}
-
-private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+private fun formatearFecha(fecha: Instant): String = FORMATO_FECHA.format(fecha)
 
 private fun String?.isNull_or_blank(): Boolean = this == null || this.isBlank()
 

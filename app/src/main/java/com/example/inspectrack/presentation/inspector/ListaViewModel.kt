@@ -2,10 +2,11 @@ package com.example.inspectrack.presentation.inspector
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.inspectrack.domain.model.EstadoTrabajo
+import com.example.inspectrack.domain.model.Resultado
 import com.example.inspectrack.domain.model.Trabajo
 import com.example.inspectrack.domain.repository.AuthRepository
 import com.example.inspectrack.domain.repository.ConectividadRepository
+import com.example.inspectrack.domain.usecase.ObtenerTrabajosCompletadosUseCase
 import com.example.inspectrack.domain.usecase.ObtenerTrabajosPriorizadosUseCase
 import com.example.inspectrack.presentation.ErrorTipo
 import com.example.inspectrack.presentation.UiState
@@ -19,14 +20,21 @@ import kotlinx.coroutines.flow.onEach
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
+/** Tarjeta de la Lista. [resultado] solo se usa en la pestaña "Completados". */
+data class ItemLista(
+    val trabajo: Trabajo,
+    val resultado: Resultado? = null
+)
+
 class ListaViewModel(
     private val obtenerTrabajosPriorizadosUseCase: ObtenerTrabajosPriorizadosUseCase,
+    private val obtenerTrabajosCompletadosUseCase: ObtenerTrabajosCompletadosUseCase,
     private val authRepository: AuthRepository,
     private val conectividadRepository: ConectividadRepository
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow<UiState<List<Trabajo>>>(UiState.Loading)
-    val uiState: StateFlow<UiState<List<Trabajo>>> = _uiState.asStateFlow()
+    private val _uiState = MutableStateFlow<UiState<List<ItemLista>>>(UiState.Loading)
+    val uiState: StateFlow<UiState<List<ItemLista>>> = _uiState.asStateFlow()
 
     private val _sinConexion = MutableStateFlow(false)
     val sinConexion: StateFlow<Boolean> = _sinConexion.asStateFlow()
@@ -81,18 +89,24 @@ class ListaViewModel(
         // Cancela la escucha anterior: con Firestore cada recolección abre un snapshot listener,
         // y sin esto se acumulaba uno nuevo en cada cambio de pestaña o de conectividad.
         cargaJob?.cancel()
-        cargaJob = obtenerTrabajosPriorizadosUseCase(inspectorIdActual)
-            .onEach { todosLosTrabajos ->
-                val pendientes = todosLosTrabajos.filter { it.estado == EstadoTrabajo.PENDIENTE }
+        // Pendientes y completados salen de casos de uso distintos: el de pendientes descarta los
+        // completados (también lo usa el Mapa), así que no sirve para la pestaña "Completados".
+        // Firestore comparte un solo listener para las dos consultas, porque son la misma.
+        cargaJob = combine(
+            obtenerTrabajosPriorizadosUseCase(inspectorIdActual),
+            obtenerTrabajosCompletadosUseCase(inspectorIdActual)
+        ) { pendientes, completados -> pendientes to completados }
+            .onEach { (pendientes, completados) ->
                 _cantidadPendientes.value = pendientes.size
 
                 val listaFiltrada = if (_tabSeleccionada.value == 0) {
-                    pendientes.sortedBy { it.vencimiento }
+                    pendientes.map { ItemLista(trabajo = it) }
                 } else {
-                    todosLosTrabajos.filter { it.estado == EstadoTrabajo.COMPLETADO }.sortedByDescending { it.vencimiento }
+                    completados.map { ItemLista(trabajo = it.trabajo, resultado = it.resultado) }
                 }
+                val sinNingunTrabajo = pendientes.isEmpty() && completados.isEmpty()
 
-                if (!enLinea && todosLosTrabajos.isEmpty() && esPrimerIngreso) {
+                if (!enLinea && sinNingunTrabajo && esPrimerIngreso) {
                     _uiState.value = UiState.Error(
                         mensaje = "Necesitás conexión a Internet para cargar tus asignaciones por primera vez.",
                         tipo = ErrorTipo.PRIMER_INGRESO_SIN_CONEXION

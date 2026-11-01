@@ -44,7 +44,7 @@ fun SyncChip(
             StatusVenceProntoContainer,
             StatusVenceProntoAmber,
             Icons.Default.CloudUpload,
-            "Pendiente"
+            "Pendiente de sincronizar"
         )
     }
 

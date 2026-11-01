@@ -46,11 +46,17 @@ fun JobCard(
     ahora: Instant = Instant.now(),
     onClick: () -> Unit
 ) {
+    val completado = trabajo.estado == EstadoTrabajo.COMPLETADO
     val urgenciaCalculada = trabajo.urgencia(ahora)
-    val colorBarraUrgencia = when (urgenciaCalculada) {
-        Urgencia.VENCIDO -> StatusVencidoRed
-        Urgencia.VENCE_PRONTO -> StatusVenceProntoAmber
-        Urgencia.EN_PLAZO -> StatusEnPlazoGreen
+    // Pendiente: la barra marca la urgencia. Completado: el veredicto (gris si todavía no se leyó).
+    val colorBarra = if (completado) {
+        resultado?.veredicto?.color() ?: MaterialTheme.colorScheme.outlineVariant
+    } else {
+        when (urgenciaCalculada) {
+            Urgencia.VENCIDO -> StatusVencidoRed
+            Urgencia.VENCE_PRONTO -> StatusVenceProntoAmber
+            Urgencia.EN_PLAZO -> StatusEnPlazoGreen
+        }
     }
 
     Card(
@@ -75,7 +81,7 @@ fun JobCard(
                 modifier = Modifier
                     .width(6.dp)
                     .fillMaxHeight()
-                    .background(colorBarraUrgencia)
+                    .background(colorBarra)
             )
 
             Column(
@@ -102,19 +108,30 @@ fun JobCard(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Chips de Urgencia y Sincronización
+                // Pendiente: chip de vencimiento. Completado: veredicto y sincronización.
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    UrgencyChip(
-                        urgencia = urgenciaCalculada,
-                        vencimiento = trabajo.vencimiento,
-                        ahora = ahora
-                    )
+                    if (!completado) {
+                        UrgencyChip(
+                            urgencia = urgenciaCalculada,
+                            vencimiento = trabajo.vencimiento,
+                            ahora = ahora
+                        )
+                    } else if (resultado != null) {
+                        VeredictoChip(veredicto = resultado.veredicto)
+                    } else {
+                        Text(
+                            text = "Completado",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
 
                     if (resultado != null) {
+                        // Mismo cálculo que el Detalle: Firestore sin confirmar o alguna foto sin URL.
                         SyncChip(sync = resultado.sync)
                     }
                 }
@@ -179,6 +196,42 @@ fun JobCardConResultadoPreview() {
         observaciones = "OK",
         fecha = Instant.now(),
         sync = SyncEstado.PENDIENTE,
+        fotos = emptyList()
+    )
+    InspecTrackTheme {
+        JobCard(trabajo = trabajo, resultado = resultado, onClick = {})
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+fun JobCardCompletadoRechazadoSincronizadoPreview() {
+    val trabajo = Trabajo(
+        id = "5",
+        nroPit = "2600034871",
+        pitOrigen = null,
+        servicio = "Medidor Trifásico",
+        tipoPedido = "Inspección Inicial",
+        direccion = "Alberdi 1450",
+        entreCalles = null,
+        partido = "CABA",
+        cliente = null,
+        nroCliente = null,
+        telefonos = emptyList(),
+        representanteTecnico = null,
+        vencimiento = Instant.now().minusSeconds(86400 * 10),
+        estado = EstadoTrabajo.COMPLETADO,
+        inspectorId = "insp1",
+        latitud = null,
+        longitud = null
+    )
+    val resultado = Resultado(
+        trabajoId = "5",
+        inspectorId = "insp1",
+        veredicto = Veredicto.RECHAZADO,
+        observaciones = "Falta tapa en caja de medidor.",
+        fecha = Instant.now().minusSeconds(86400 * 10),
+        sync = SyncEstado.SINCRONIZADO,
         fotos = emptyList()
     )
     InspecTrackTheme {

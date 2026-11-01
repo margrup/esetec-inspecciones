@@ -1,0 +1,48 @@
+rules_version = '2';
+
+// Fotos de evidencia: resultados/{trabajoId}/{nombre}.jpg
+// Los roles y la asignación de trabajos se leen de Firestore (usuarios/{uid} y trabajos/{trabajoId}),
+// igual que en firestore.rules.
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // ---------- Funciones auxiliares ----------
+
+    function autenticado() {
+      return request.auth != null;
+    }
+
+    function perfil() {
+      return firestore.get(/databases/(default)/documents/usuarios/$(request.auth.uid)).data;
+    }
+
+    function esSupervisor() {
+      return autenticado() && perfil().rol == 'SUPERVISOR';
+    }
+
+    // Inspector al que está asignado el trabajo {trabajoId}.
+    function esInspectorDe(trabajoId) {
+      return autenticado()
+             && perfil().rol == 'INSPECTOR'
+             && firestore.get(/databases/(default)/documents/trabajos/$(trabajoId)).data.inspectorId == request.auth.uid;
+    }
+
+    // ---------- Fotos de resultados ----------
+    match /resultados/{trabajoId}/{archivo} {
+      // El supervisor ve todas. El inspector, las de sus trabajos
+      // (la app necesita este permiso para pedir la URL de descarga después de subir).
+      allow read: if esSupervisor() || esInspectorDe(trabajoId);
+
+      // Solo el inspector asignado sube fotos de su trabajo: JPEG de hasta 400 KB.
+      allow create, update: if esInspectorDe(trabajoId)
+                            && archivo.matches('.*\\.jpg')
+                            && request.resource.contentType == 'image/jpeg'
+                            && request.resource.size <= 400 * 1024;
+
+      // Nadie borra fotos desde la app.
+      allow delete: if false;
+    }
+
+    // Cualquier otra ruta queda bloqueada (no hay reglas que la permitan).
+  }
+}

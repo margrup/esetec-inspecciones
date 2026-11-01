@@ -10,7 +10,7 @@ class InspecTrackApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        // true = login con Firebase. Por ahora el resto de los repositorios siguen siendo Fake.
-        container = AppContainer(useRealRepositories = true)
+        // true = Firebase (Auth, Firestore y Storage). false = repositorios Fake en memoria.
+        container = AppContainer(context = this, useRealRepositories = true)
     }
 }
