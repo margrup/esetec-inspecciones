@@ -17,7 +17,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -57,7 +57,7 @@ fun LoginScreen(
     onLoginExitoso: (Usuario) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val usuarioInput by viewModel.usuarioInput.collectAsState()
+    val emailInput by viewModel.emailInput.collectAsState()
     val claveInput by viewModel.claveInput.collectAsState()
     val mostrarClave by viewModel.mostrarClave.collectAsState()
     val uiState by viewModel.uiState.collectAsState()
@@ -73,12 +73,12 @@ fun LoginScreen(
     }
 
     LoginContent(
-        usuarioInput = usuarioInput,
+        emailInput = emailInput,
         claveInput = claveInput,
         mostrarClave = mostrarClave,
         uiState = uiState,
         sinConexion = sinConexion,
-        onUsuarioChange = viewModel::actualizarUsuario,
+        onEmailChange = viewModel::actualizarEmail,
         onClaveChange = viewModel::actualizarClave,
         onToggleMostrarClave = viewModel::toggleMostrarClave,
         onIngresar = viewModel::ingresar,
@@ -88,12 +88,12 @@ fun LoginScreen(
 
 @Composable
 fun LoginContent(
-    usuarioInput: String,
+    emailInput: String,
     claveInput: String,
     mostrarClave: Boolean,
     uiState: UiState<Usuario?>,
     sinConexion: Boolean,
-    onUsuarioChange: (String) -> Unit,
+    onEmailChange: (String) -> Unit,
     onClaveChange: (String) -> Unit,
     onToggleMostrarClave: () -> Unit,
     onIngresar: () -> Unit,
@@ -168,21 +168,21 @@ fun LoginContent(
 
                 Spacer(modifier = Modifier.height(36.dp))
 
-                // Campo Usuario
+                // Campo Email
                 OutlinedTextField(
-                    value = usuarioInput,
-                    onValueChange = onUsuarioChange,
-                    label = { Text("Usuario") },
-                    placeholder = { Text("Ej. jperez") },
+                    value = emailInput,
+                    onValueChange = onEmailChange,
+                    label = { Text("Email") },
+                    placeholder = { Text("Ej. jperez@esetec.com.ar") },
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Default.Person,
+                            imageVector = Icons.Default.Email,
                             contentDescription = null
                         )
                     },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Text,
+                        keyboardType = KeyboardType.Email,
                         imeAction = ImeAction.Next
                     ),
                     modifier = Modifier
@@ -261,12 +261,12 @@ fun LoginContent(
 fun LoginScreenEdicionPreview() {
     InspecTrackTheme {
         LoginContent(
-            usuarioInput = "jperez",
+            emailInput = "jperez@esetec.com.ar",
             claveInput = "1234",
             mostrarClave = false,
             uiState = UiState.Empty,
             sinConexion = false,
-            onUsuarioChange = {},
+            onEmailChange = {},
             onClaveChange = {},
             onToggleMostrarClave = {},
             onIngresar = {}
@@ -279,12 +279,12 @@ fun LoginScreenEdicionPreview() {
 fun LoginScreenLoadingPreview() {
     InspecTrackTheme {
         LoginContent(
-            usuarioInput = "jperez",
+            emailInput = "jperez@esetec.com.ar",
             claveInput = "1234",
             mostrarClave = false,
             uiState = UiState.Loading,
             sinConexion = false,
-            onUsuarioChange = {},
+            onEmailChange = {},
             onClaveChange = {},
             onToggleMostrarClave = {},
             onIngresar = {}
@@ -297,12 +297,12 @@ fun LoginScreenLoadingPreview() {
 fun LoginScreenErrorCredencialesPreview() {
     InspecTrackTheme {
         LoginContent(
-            usuarioInput = "jperez",
+            emailInput = "jperez@esetec.com.ar",
             claveInput = "0000",
             mostrarClave = false,
-            uiState = UiState.Error("Usuario o contraseña incorrectos", ErrorTipo.GENERICO),
+            uiState = UiState.Error("Email o contraseña incorrectos", ErrorTipo.GENERICO),
             sinConexion = false,
-            onUsuarioChange = {},
+            onEmailChange = {},
             onClaveChange = {},
             onToggleMostrarClave = {},
             onIngresar = {}
@@ -315,7 +315,7 @@ fun LoginScreenErrorCredencialesPreview() {
 fun LoginScreenPrimerIngresoSinConexionPreview() {
     InspecTrackTheme {
         LoginContent(
-            usuarioInput = "jperez",
+            emailInput = "jperez@esetec.com.ar",
             claveInput = "1234",
             mostrarClave = false,
             uiState = UiState.Error(
@@ -323,7 +323,7 @@ fun LoginScreenPrimerIngresoSinConexionPreview() {
                 tipo = ErrorTipo.PRIMER_INGRESO_SIN_CONEXION
             ),
             sinConexion = true,
-            onUsuarioChange = {},
+            onEmailChange = {},
             onClaveChange = {},
             onToggleMostrarClave = {},
             onIngresar = {}

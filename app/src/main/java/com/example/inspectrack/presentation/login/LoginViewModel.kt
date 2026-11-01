@@ -19,10 +19,10 @@ class LoginViewModel(
     private val conectividadRepository: ConectividadRepository
 ) : ViewModel() {
 
-    private val _usuarioInput = MutableStateFlow("jperez")
-    val usuarioInput: StateFlow<String> = _usuarioInput.asStateFlow()
+    private val _emailInput = MutableStateFlow("")
+    val emailInput: StateFlow<String> = _emailInput.asStateFlow()
 
-    private val _claveInput = MutableStateFlow("1234")
+    private val _claveInput = MutableStateFlow("")
     val claveInput: StateFlow<String> = _claveInput.asStateFlow()
 
     private val _mostrarClave = MutableStateFlow(false)
@@ -45,8 +45,8 @@ class LoginViewModel(
             }.launchIn(viewModelScope)
     }
 
-    fun actualizarUsuario(texto: String) {
-        _usuarioInput.value = texto
+    fun actualizarEmail(texto: String) {
+        _emailInput.value = texto
         if (_uiState.value is UiState.Error) {
             _uiState.value = UiState.Empty
         }
@@ -64,11 +64,19 @@ class LoginViewModel(
     }
 
     fun ingresar() {
-        val usuario = _usuarioInput.value.trim()
-        val clave = _claveInput.value.trim()
+        if (_uiState.value is UiState.Loading) return
 
-        if (usuario.isBlank() || clave.isBlank()) {
-            _uiState.value = UiState.Error("Por favor ingrese usuario y contraseña", ErrorTipo.GENERICO)
+        val email = _emailInput.value.trim()
+        // La contraseña no se recorta: un espacio puede ser parte de ella.
+        val clave = _claveInput.value
+
+        if (email.isBlank() || clave.isBlank()) {
+            _uiState.value = UiState.Error("Por favor ingresá email y contraseña", ErrorTipo.GENERICO)
+            return
+        }
+
+        if (!FORMATO_EMAIL.matches(email)) {
+            _uiState.value = UiState.Error("El email no tiene un formato válido", ErrorTipo.GENERICO)
             return
         }
 
@@ -82,15 +90,20 @@ class LoginViewModel(
 
         viewModelScope.launch {
             _uiState.value = UiState.Loading
-            val resultado = authRepository.iniciarSesion(usuario, clave)
-            if (resultado.isSuccess) {
-                _uiState.value = UiState.Content(resultado.getOrNull())
-            } else {
-                _uiState.value = UiState.Error(
-                    mensaje = "Usuario o contraseña incorrectos",
-                    tipo = ErrorTipo.GENERICO
-                )
-            }
+            authRepository.iniciarSesion(email, clave)
+                .onSuccess { usuario -> _uiState.value = UiState.Content(usuario) }
+                .onFailure { error ->
+                    _uiState.value = UiState.Error(
+                        mensaje = error.message ?: "Email o contraseña incorrectos",
+                        tipo = ErrorTipo.GENERICO
+                    )
+                }
         }
+    }
+
+    private companion object {
+        // Chequeo básico (algo@algo.algo). La validación real la hace Firebase.
+        // No se usa android.util.Patterns para que el ViewModel se pueda testear en la JVM.
+        val FORMATO_EMAIL = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
     }
 }

@@ -1,0 +1,18 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Perfiles de usuario: documento con id = uid de Firebase Auth.
+    // Cada usuario autenticado puede leer SOLO su propio perfil.
+    // Nadie puede crear, modificar ni borrar perfiles desde la app:
+    // se cargan desde la consola de Firebase (o con el Admin SDK, que no pasa por estas reglas).
+    match /usuarios/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    // Cualquier otra colección queda bloqueada por defecto (no hay reglas que la permitan).
+    // Se van a agregar reglas para trabajos y resultados cuando se migren a Firestore.
+  }
+}

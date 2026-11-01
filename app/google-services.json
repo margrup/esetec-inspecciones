@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "924793160684",
+    "project_id": "inspectrack-513400",
+    "storage_bucket": "inspectrack-513400.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:924793160684:android:da6be7efbb789fcbe3f6c9",
+        "android_client_info": {
+          "package_name": "com.example.inspectrack"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAkiF3LdLqcO-wEdvqadzsM5hUGFQBoumc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

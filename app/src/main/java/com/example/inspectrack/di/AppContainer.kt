@@ -4,6 +4,7 @@ import com.example.inspectrack.data.repository.FakeAuthRepository
 import com.example.inspectrack.data.repository.FakeConectividadRepository
 import com.example.inspectrack.data.repository.FakeResultadoRepository
 import com.example.inspectrack.data.repository.FakeTrabajoRepository
+import com.example.inspectrack.data.repository.FirebaseAuthRepository
 import com.example.inspectrack.data.segen.FakeSegenReader
 import com.example.inspectrack.domain.repository.AuthRepository
 import com.example.inspectrack.domain.repository.ConectividadRepository
@@ -15,6 +16,8 @@ import com.example.inspectrack.domain.usecase.ImportarSegenUseCase
 import com.example.inspectrack.domain.usecase.ObtenerTrabajosPriorizadosUseCase
 import com.example.inspectrack.domain.usecase.RegistrarResultadoUseCase
 import com.example.inspectrack.domain.usecase.VerHistorialUseCase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
 
 class AppContainer(
     useRealRepositories: Boolean = false
@@ -38,7 +41,7 @@ class AppContainer(
 
     val authRepository: AuthRepository by lazy {
         if (useRealRepositories) {
-            FakeAuthRepository()
+            FirebaseAuthRepository(FirebaseAuth.getInstance(), FirebaseFirestore.getInstance())
         } else {
             FakeAuthRepository()
         }
