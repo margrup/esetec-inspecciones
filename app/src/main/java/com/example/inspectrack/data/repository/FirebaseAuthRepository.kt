@@ -1,6 +1,7 @@
 package com.example.inspectrack.data.repository
 
 import android.util.Log
+import com.example.inspectrack.data.auth.PerfilGuardado
 import com.example.inspectrack.domain.model.Rol
 import com.example.inspectrack.domain.model.Usuario
 import com.example.inspectrack.domain.model.Zona
@@ -10,13 +11,20 @@ import com.google.firebase.FirebaseTooManyRequestsException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.Source
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeout
 
 /**
  * Login real con Firebase Authentication (email y contraseña).
@@ -24,14 +32,21 @@ import kotlinx.coroutines.tasks.await
  * El perfil (nombre, rol y zona) se lee de Firestore: colección "usuarios", documento con id = uid.
  * Si el documento no existe o tiene datos inválidos, se cierra la sesión de Firebase y el login falla,
  * para que nadie entre a la app sin un rol definido.
+ *
+ * Sesión recordada: Firebase Auth ya guarda la sesión en el celular. Además, el perfil se copia en
+ * [PerfilGuardado] al loguearse, así al abrir la app se entra directo, aunque no haya conexión.
  */
 class FirebaseAuthRepository(
     private val auth: FirebaseAuth,
-    private val firestore: FirebaseFirestore
+    private val firestore: FirebaseFirestore,
+    private val perfilGuardado: PerfilGuardado
 ) : AuthRepository {
 
     private val _usuarioActual = MutableStateFlow<Usuario?>(null)
     override val usuarioActual: Flow<Usuario?> = _usuarioActual.asStateFlow()
+
+    /** Para actualizar el perfil en segundo plano sin demorar el arranque. */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override suspend fun iniciarSesion(email: String, clave: String): Result<Usuario> {
         return try {
@@ -39,21 +54,14 @@ class FirebaseAuthRepository(
             val uid = authResult.user?.uid
                 ?: return fallar("No se pudo iniciar sesión. Intentá de nuevo.")
 
-            val documento = firestore.collection(COLECCION_USUARIOS).document(uid).get().await()
-            if (!documento.exists()) {
-                return fallar("Tu usuario no tiene un perfil asignado. Pedile a un administrador que lo cree.")
+            val documento = perfilRef(uid).get().await()
+            when (val perfil = interpretarPerfil(uid, documento)) {
+                is Perfil.Invalido -> fallar(perfil.mensaje)
+                is Perfil.Valido -> {
+                    recordar(perfil.usuario)
+                    Result.success(perfil.usuario)
+                }
             }
-
-            val nombre = documento.getString(CAMPO_NOMBRE)
-            val rol = documento.getString(CAMPO_ROL)?.let { valor -> Rol.entries.find { it.name == valor } }
-            val zona = documento.getString(CAMPO_ZONA)?.let { valor -> Zona.entries.find { it.name == valor } }
-            if (nombre.isNullOrBlank() || rol == null || zona == null) {
-                return fallar("El perfil de tu usuario está incompleto. Pedile a un administrador que lo revise.")
-            }
-
-            val usuario = Usuario(id = uid, nombre = nombre, rol = rol, zona = zona)
-            _usuarioActual.value = usuario
-            Result.success(usuario)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -61,13 +69,109 @@ class FirebaseAuthRepository(
         }
     }
 
-    override fun cerrarSesion() {
+    override suspend fun restaurarSesion(): Usuario? {
+        val uid = auth.currentUser?.uid
+        if (uid == null) {
+            perfilGuardado.borrar()
+            return null
+        }
+
+        // 1) Copia en DataStore: no necesita conexión ni la caché de Firestore.
+        val guardado = perfilGuardado.leer()
+        if (guardado != null && guardado.id == uid) {
+            _usuarioActual.value = guardado
+            actualizarPerfilEnSegundoPlano(guardado)
+            return guardado
+        }
+
+        // 2) Sin copia (por ejemplo, la sesión se inició con una versión anterior de la app):
+        //    primero la caché de Firestore y, si no está ahí, el servidor.
+        return try {
+            when (val perfil = interpretarPerfil(uid, leerPerfilCacheOServidor(uid))) {
+                is Perfil.Valido -> {
+                    recordar(perfil.usuario)
+                    perfil.usuario
+                }
+                is Perfil.Invalido -> {
+                    Log.w(TAG, "Sesión guardada sin perfil válido: ${perfil.mensaje}")
+                    cerrarSesion()
+                    null
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Sin conexión y sin perfil en ningún lado: hay que pasar por el Login. La sesión de
+            // Firebase no se cierra, por si es solo un problema de red.
+            Log.w(TAG, "No se pudo recuperar el perfil al arrancar", e)
+            null
+        }
+    }
+
+    override suspend fun cerrarSesion() {
         auth.signOut()
         _usuarioActual.value = null
+        perfilGuardado.borrar()
+    }
+
+    private suspend fun recordar(usuario: Usuario) {
+        _usuarioActual.value = usuario
+        perfilGuardado.guardar(usuario)
+    }
+
+    /**
+     * Si el administrador cambió el rol o la zona, la sesión recordada lo toma en el próximo arranque
+     * con conexión. Si no hay red no pasa nada: queda el perfil guardado.
+     */
+    private fun actualizarPerfilEnSegundoPlano(guardado: Usuario) {
+        scope.launch {
+            try {
+                val documento = withTimeout(TIEMPO_MAXIMO_MS) { perfilRef(guardado.id).get().await() }
+                val perfil = interpretarPerfil(guardado.id, documento)
+                // Se chequea que siga la misma sesión: el usuario pudo cerrar sesión mientras tanto.
+                if (perfil is Perfil.Valido && perfil.usuario != guardado && auth.currentUser?.uid == guardado.id) {
+                    recordar(perfil.usuario)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.i(TAG, "No se pudo actualizar el perfil (se usa el guardado): ${e.message}")
+            }
+        }
+    }
+
+    private suspend fun leerPerfilCacheOServidor(uid: String): DocumentSnapshot {
+        val enCache = try {
+            perfilRef(uid).get(Source.CACHE).await()
+        } catch (e: FirebaseFirestoreException) {
+            null // No está en la caché.
+        }
+        if (enCache != null && enCache.exists()) return enCache
+        return withTimeout(TIEMPO_MAXIMO_MS) { perfilRef(uid).get(Source.SERVER).await() }
+    }
+
+    private fun perfilRef(uid: String) = firestore.collection(COLECCION_USUARIOS).document(uid)
+
+    private fun interpretarPerfil(uid: String, documento: DocumentSnapshot): Perfil {
+        if (!documento.exists()) {
+            return Perfil.Invalido("Tu usuario no tiene un perfil asignado. Pedile a un administrador que lo cree.")
+        }
+        val nombre = documento.getString(CAMPO_NOMBRE)
+        val rol = documento.getString(CAMPO_ROL)?.let { valor -> Rol.entries.find { it.name == valor } }
+        val zona = documento.getString(CAMPO_ZONA)?.let { valor -> Zona.entries.find { it.name == valor } }
+        if (nombre.isNullOrBlank() || rol == null || zona == null) {
+            return Perfil.Invalido("El perfil de tu usuario está incompleto. Pedile a un administrador que lo revise.")
+        }
+        return Perfil.Valido(Usuario(id = uid, nombre = nombre, rol = rol, zona = zona))
+    }
+
+    private sealed interface Perfil {
+        data class Valido(val usuario: Usuario) : Perfil
+        data class Invalido(val mensaje: String) : Perfil
     }
 
     /** Deja la sesión cerrada (también en Firebase) y devuelve el error con un mensaje para mostrar. */
-    private fun fallar(mensaje: String): Result<Usuario> {
+    private suspend fun fallar(mensaje: String): Result<Usuario> {
         cerrarSesion()
         return Result.failure(IllegalStateException(mensaje))
     }
@@ -97,5 +201,6 @@ class FirebaseAuthRepository(
         const val CAMPO_NOMBRE = "nombre"
         const val CAMPO_ROL = "rol"
         const val CAMPO_ZONA = "zona"
+        const val TIEMPO_MAXIMO_MS = 10_000L
     }
 }

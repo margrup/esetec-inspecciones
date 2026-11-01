@@ -122,7 +122,8 @@ fun LoginContent(
                 .padding(innerPadding)
         ) {
             if (sinConexion) {
-                ConnectivityBanner()
+                // En el Login todavía no hay datos guardados que mostrar.
+                ConnectivityBanner(mensaje = "Sin conexión")
             }
 
             Column(
@@ -245,7 +246,20 @@ fun LoginContent(
                         )
                     }
 
-                    else -> {}
+                    else -> {
+                        // Si se ve el Login es porque no hay sesión guardada: sin internet no se puede
+                        // entrar, así que se avisa antes de que el inspector intente.
+                        if (sinConexion) {
+                            Text(
+                                text = MENSAJE_PRIMER_INGRESO_SIN_CONEXION,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(24.dp))
@@ -319,7 +333,7 @@ fun LoginScreenPrimerIngresoSinConexionPreview() {
             claveInput = "1234",
             mostrarClave = false,
             uiState = UiState.Error(
-                mensaje = "Se requiere conexión a Internet para ingresar por primera vez.",
+                mensaje = MENSAJE_PRIMER_INGRESO_SIN_CONEXION,
                 tipo = ErrorTipo.PRIMER_INGRESO_SIN_CONEXION
             ),
             sinConexion = true,

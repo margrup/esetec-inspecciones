@@ -1,6 +1,11 @@
 package com.example.inspectrack.presentation.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
@@ -11,7 +16,11 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.inspectrack.di.AppContainer
 import com.example.inspectrack.domain.model.Rol
+import com.example.inspectrack.domain.model.Usuario
 import com.example.inspectrack.presentation.ViewModelFactory
+import com.example.inspectrack.presentation.arranque.ArranqueScreen
+import com.example.inspectrack.presentation.arranque.ArranqueViewModel
+import com.example.inspectrack.presentation.components.ConfirmarCerrarSesionDialog
 import com.example.inspectrack.presentation.inspector.DetalleScreen
 import com.example.inspectrack.presentation.inspector.DetalleViewModel
 import com.example.inspectrack.presentation.inspector.ListaScreen
@@ -26,9 +35,11 @@ import com.example.inspectrack.presentation.supervisor.ImportarScreen
 import com.example.inspectrack.presentation.supervisor.ImportarViewModel
 import com.example.inspectrack.presentation.supervisor.PanelScreen
 import com.example.inspectrack.presentation.supervisor.PanelViewModel
+import kotlinx.coroutines.launch
 
 /** Rutas de la app. Las que llevan `{trabajoId}` reciben el id del trabajo como argumento. */
 object Rutas {
+    const val ARRANQUE = "arranque"
     const val LOGIN = "login"
     const val LISTA = "lista"
     const val MAPA = "mapa"
@@ -51,19 +62,71 @@ fun AppNavHost(
 ) {
     val trabajoIdArg = listOf(navArgument(Rutas.ARG_TRABAJO_ID) { type = NavType.StringType })
 
-    // Cierra la sesión y vuelve al Login borrando todo el historial de navegación.
+    // Cierra la sesión (y borra el perfil guardado) y vuelve al Login borrando todo el historial.
+    val scope = rememberCoroutineScope()
+    val cerrarSesionAhora: () -> Unit = {
+        scope.launch {
+            container.authRepository.cerrarSesion()
+            navController.navigate(Rutas.LOGIN) {
+                popUpTo(0) { inclusive = true }
+            }
+        }
+    }
+
+    // Antes de cerrar sesión: si quedan inspecciones sin enviar, se pide confirmación, porque sin
+    // sesión no se envían. null = no hay diálogo abierto.
+    var inspeccionesSinEnviar by remember { mutableStateOf<Int?>(null) }
     val cerrarSesion: () -> Unit = {
-        container.authRepository.cerrarSesion()
-        navController.navigate(Rutas.LOGIN) {
-            popUpTo(0) { inclusive = true }
+        scope.launch {
+            val pendientes = container.contarInspeccionesSinEnviarUseCase()
+            if (pendientes > 0) inspeccionesSinEnviar = pendientes else cerrarSesionAhora()
+        }
+    }
+
+    inspeccionesSinEnviar?.let { cantidad ->
+        ConfirmarCerrarSesionDialog(
+            cantidad = cantidad,
+            onConfirmar = {
+                inspeccionesSinEnviar = null
+                cerrarSesionAhora()
+            },
+            onCancelar = { inspeccionesSinEnviar = null }
+        )
+    }
+
+    // Lista para el inspector, Panel para el supervisor. Saca del historial la pantalla anterior
+    // (Arranque o Login) para que "atrás" no vuelva a ella.
+    val entrarSegunRol: (Usuario, String) -> Unit = { usuario, rutaAnterior ->
+        val destino = when (usuario.rol) {
+            Rol.INSPECTOR -> Rutas.LISTA
+            Rol.SUPERVISOR -> Rutas.PANEL
+        }
+        navController.navigate(destino) {
+            popUpTo(rutaAnterior) { inclusive = true }
         }
     }
 
     NavHost(
         navController = navController,
-        startDestination = Rutas.LOGIN,
+        startDestination = Rutas.ARRANQUE,
         modifier = modifier
     ) {
+        // Pantalla de carga: si quedó una sesión iniciada, saltea el Login (funciona sin conexión).
+        composable(Rutas.ARRANQUE) {
+            val vm: ArranqueViewModel = viewModel(
+                factory = ViewModelFactory(container) { ArranqueViewModel(it.authRepository) }
+            )
+            ArranqueScreen(
+                viewModel = vm,
+                onSesionRecuperada = { usuario -> entrarSegunRol(usuario, Rutas.ARRANQUE) },
+                onIrAlLogin = {
+                    navController.navigate(Rutas.LOGIN) {
+                        popUpTo(Rutas.ARRANQUE) { inclusive = true }
+                    }
+                }
+            )
+        }
+
         composable(Rutas.LOGIN) {
             val vm: LoginViewModel = viewModel(
                 factory = ViewModelFactory(container) {
@@ -72,16 +135,7 @@ fun AppNavHost(
             )
             LoginScreen(
                 viewModel = vm,
-                onLoginExitoso = { usuario ->
-                    val destino = when (usuario.rol) {
-                        Rol.INSPECTOR -> Rutas.LISTA
-                        Rol.SUPERVISOR -> Rutas.PANEL
-                    }
-                    // Saca el Login del historial para que "atrás" no vuelva a él.
-                    navController.navigate(destino) {
-                        popUpTo(Rutas.LOGIN) { inclusive = true }
-                    }
-                }
+                onLoginExitoso = { usuario -> entrarSegunRol(usuario, Rutas.LOGIN) }
             )
         }
 
