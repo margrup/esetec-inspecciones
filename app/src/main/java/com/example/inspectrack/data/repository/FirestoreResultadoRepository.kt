@@ -1,0 +1,57 @@
+package com.example.inspectrack.data.repository
+
+import android.util.Log
+import com.example.inspectrack.data.firestore.Firestore
+import com.example.inspectrack.data.firestore.aMapaFirestore
+import com.example.inspectrack.data.firestore.aResultado
+import com.example.inspectrack.domain.model.Resultado
+import com.example.inspectrack.domain.repository.ResultadoRepository
+import com.example.inspectrack.domain.repository.TrabajoRepository
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.MetadataChanges
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+
+/**
+ * Resultados en la colección "resultados" de Firestore, un documento por trabajo (id = trabajoId).
+ * Igual que en [FirestoreTrabajoRepository], las escrituras se encolan sin esperar al servidor.
+ */
+class FirestoreResultadoRepository(
+    private val firestore: FirebaseFirestore,
+    private val trabajoRepository: TrabajoRepository
+) : ResultadoRepository {
+
+    private val coleccion get() = firestore.collection(Firestore.RESULTADOS)
+
+    override fun observarPorPit(nroPit: String): Flow<Resultado?> = flow {
+        val trabajo = trabajoRepository.obtenerPorPit(nroPit)
+        if (trabajo == null) emit(null) else emitAll(observarPorTrabajo(trabajo.id))
+    }
+
+    override fun observarPorTrabajo(trabajoId: String): Flow<Resultado?> = callbackFlow {
+        // INCLUDE: avisa también cuando un resultado guardado offline pasa a estar sincronizado.
+        val registro = coleccion.document(trabajoId)
+            .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
+                if (error != null) {
+                    Log.e(Firestore.TAG, "Error escuchando el resultado del trabajo $trabajoId", error)
+                    trySend(null)
+                    close()
+                    return@addSnapshotListener
+                }
+                trySend(snapshot?.aResultado())
+            }
+        awaitClose { registro.remove() }
+    }.distinctUntilChanged()
+
+    override suspend fun registrar(resultado: Resultado) {
+        coleccion.document(resultado.trabajoId)
+            .set(resultado.aMapaFirestore())
+            .addOnFailureListener { e ->
+                Log.e(Firestore.TAG, "El servidor rechazó el resultado del trabajo ${resultado.trabajoId}", e)
+            }
+    }
+}

@@ -86,6 +86,7 @@ fun PanelScreen(
     val inspectorFiltro by viewModel.inspectorFiltro.collectAsState()
     val filtroPorVencer by viewModel.filtroPorVencer.collectAsState()
     val listaInspectores by viewModel.listaInspectores.collectAsState()
+    val estadoDatosDemo by viewModel.estadoDatosDemo.collectAsState()
 
     PanelContent(
         uiState = uiState,
@@ -102,6 +103,8 @@ fun PanelScreen(
         onPerfilClick = onPerfilClick,
         onImportarClick = onImportarClick,
         onReintentar = viewModel::reintentar,
+        estadoDatosDemo = estadoDatosDemo,
+        onCargarDatosDemo = if (viewModel.datosDemoDisponible) viewModel::cargarDatosDemo else null,
         modifier = modifier
     )
 }
@@ -123,7 +126,10 @@ fun PanelContent(
     onPerfilClick: () -> Unit,
     onReintentar: () -> Unit,
     modifier: Modifier = Modifier,
-    onImportarClick: () -> Unit = {}
+    onImportarClick: () -> Unit = {},
+    estadoDatosDemo: EstadoDatosDemo = EstadoDatosDemo.Inactivo,
+    /** null = no se muestra el botón de datos de demo. */
+    onCargarDatosDemo: (() -> Unit)? = null
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -266,6 +272,10 @@ fun PanelContent(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                     )
                 }
+
+                if (onCargarDatosDemo != null) {
+                    BotonDatosDemo(estado = estadoDatosDemo, onClick = onCargarDatosDemo)
+                }
             }
 
             // Lista de tarjetas del panel
@@ -320,6 +330,35 @@ fun PanelContent(
                     }
                 }
             }
+        }
+    }
+}
+
+/** Solo builds debug: sube a Firestore los trabajos de prueba. */
+@Composable
+private fun BotonDatosDemo(estado: EstadoDatosDemo, onClick: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        OutlinedButton(
+            onClick = onClick,
+            enabled = estado !is EstadoDatosDemo.Cargando,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+        ) {
+            Text(if (estado is EstadoDatosDemo.Cargando) "Cargando datos de demo…" else "Cargar datos de demo")
+        }
+        when (estado) {
+            is EstadoDatosDemo.Listo -> Text(
+                text = estado.mensaje,
+                style = MaterialTheme.typography.bodySmall,
+                color = StatusEnPlazoGreen
+            )
+            is EstadoDatosDemo.Fallo -> Text(
+                text = estado.mensaje,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
+            )
+            else -> Unit
         }
     }
 }
@@ -433,6 +472,30 @@ private fun CardTrabajoPanel(item: ItemTrabajoPanel) {
 }
 
 // PREVIEWS
+
+@Preview(showBackground = true, name = "Panel - Botón datos de demo (debug)")
+@Composable
+fun PanelScreenDatosDemoPreview() {
+    InspecTrackTheme {
+        PanelContent(
+            uiState = UiState.Empty,
+            sinConexion = false,
+            zonaSupervisor = "CAPITAL",
+            contadorPendientes = 0,
+            contadorPorVencer = 0,
+            contadorVencidos = 0,
+            inspectorFiltro = null,
+            filtroPorVencer = false,
+            listaInspectores = emptyList(),
+            onSeleccionarInspector = {},
+            onToggleFiltroPorVencer = {},
+            onPerfilClick = {},
+            onReintentar = {},
+            estadoDatosDemo = EstadoDatosDemo.Listo("Listo: 6 trabajos y 1 resultado de historial para Juan Pérez."),
+            onCargarDatosDemo = {}
+        )
+    }
+}
 
 @Preview(showBackground = true)
 @Composable

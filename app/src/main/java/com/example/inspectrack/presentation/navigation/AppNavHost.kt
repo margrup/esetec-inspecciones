@@ -174,7 +174,8 @@ fun AppNavHost(
                         it.trabajoRepository,
                         it.resultadoRepository,
                         it.authRepository,
-                        it.conectividadRepository
+                        it.conectividadRepository,
+                        cargarDatosDemo = it.cargadorDatosDemo?.let { cargador -> cargador::cargar }
                     )
                 }
             )

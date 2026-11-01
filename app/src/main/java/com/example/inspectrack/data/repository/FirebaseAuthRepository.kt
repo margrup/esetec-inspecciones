@@ -1,5 +1,6 @@
 package com.example.inspectrack.data.repository
 
+import android.util.Log
 import com.example.inspectrack.domain.model.Rol
 import com.example.inspectrack.domain.model.Usuario
 import com.example.inspectrack.domain.model.Zona
@@ -82,10 +83,16 @@ class FirebaseAuthRepository(
             } else {
                 "No se pudo leer tu perfil. Intentá de nuevo."
             }
-        else -> "No se pudo iniciar sesión. Intentá de nuevo."
+        else -> {
+            // Error no previsto (por ejemplo, la API key bloquea Identity Toolkit): se registra la
+            // excepción real para poder diagnosticarla con adb logcat -s InspecTrackAuth.
+            Log.e(TAG, "Error desconocido al iniciar sesión", e)
+            "No se pudo iniciar sesión. Intentá de nuevo."
+        }
     }
 
     private companion object {
+        const val TAG = "InspecTrackAuth"
         const val COLECCION_USUARIOS = "usuarios"
         const val CAMPO_NOMBRE = "nombre"
         const val CAMPO_ROL = "rol"
