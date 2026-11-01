@@ -34,7 +34,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.inspectrack.domain.model.EstadoTrabajo
+import com.example.inspectrack.domain.model.Resultado
+import com.example.inspectrack.domain.model.SyncEstado
 import com.example.inspectrack.domain.model.Trabajo
+import com.example.inspectrack.domain.model.Veredicto
 import com.example.inspectrack.presentation.ErrorTipo
 import com.example.inspectrack.presentation.UiState
 import com.example.inspectrack.presentation.components.ConnectivityBanner
@@ -79,7 +82,7 @@ fun ListaScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ListaContent(
-    uiState: UiState<List<Trabajo>>,
+    uiState: UiState<List<ItemLista>>,
     sinConexion: Boolean,
     tabSeleccionada: Int,
     cantidadPendientes: Int,
@@ -177,7 +180,7 @@ fun ListaContent(
                 }
 
                 Text(
-                    text = "Ordenados por vencimiento",
+                    text = if (tabSeleccionada == 0) "Ordenados por vencimiento" else "Ordenados por fecha de inspección",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -202,15 +205,17 @@ fun ListaContent(
                     }
 
                     is UiState.Empty -> {
-                        val tituloVacio = if (tabSeleccionada == 0) {
-                            "No tenés trabajos pendientes"
+                        val (tituloVacio, textoVacio) = if (tabSeleccionada == 0) {
+                            "No tenés trabajos pendientes" to
+                                "Cuando tu supervisor te asigne uno, va a aparecer acá y te llega una notificación."
                         } else {
-                            "No tenés trabajos completados"
+                            "No tenés trabajos completados" to
+                                "Todavía no completaste ninguna inspección. Cuando registres un resultado, el trabajo va a aparecer acá."
                         }
                         StateMessage(
                             icono = Icons.Default.Inbox,
                             titulo = tituloVacio,
-                            texto = "Cuando tu supervisor te asigne uno, va a aparecer acá y te llega una notificación."
+                            texto = textoVacio
                         )
                     }
 
@@ -242,11 +247,12 @@ fun ListaContent(
                         ) {
                             items(
                                 items = uiState.data,
-                                key = { it.id }
-                            ) { trabajo ->
+                                key = { it.trabajo.id }
+                            ) { item ->
                                 JobCard(
-                                    trabajo = trabajo,
-                                    onClick = { onTrabajoClick(trabajo.id) }
+                                    trabajo = item.trabajo,
+                                    resultado = item.resultado,
+                                    onClick = { onTrabajoClick(item.trabajo.id) }
                                 )
                             }
                         }
@@ -341,11 +347,63 @@ fun ListaScreenContentPreview() {
 
     InspecTrackTheme {
         ListaContent(
-            uiState = UiState.Content(trabajosEjemplo),
+            uiState = UiState.Content(trabajosEjemplo.map { ItemLista(trabajo = it) }),
             sinConexion = false,
             tabSeleccionada = 0,
             cantidadPendientes = 2,
             ultimaActualizacion = "14:30",
+            onTabSelected = {},
+            onTrabajoClick = {},
+            onPerfilClick = {},
+            onReintentar = {}
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+fun ListaScreenCompletadosPreview() {
+    fun completado(id: String, direccion: String) = Trabajo(
+        id = id,
+        nroPit = "26000348$id",
+        pitOrigen = null,
+        servicio = "Electricidad",
+        tipoPedido = "Inspección",
+        direccion = direccion,
+        entreCalles = null,
+        partido = "CABA",
+        cliente = null,
+        nroCliente = null,
+        telefonos = emptyList(),
+        representanteTecnico = null,
+        vencimiento = Instant.now().minusSeconds(86400 * 3),
+        estado = EstadoTrabajo.COMPLETADO,
+        inspectorId = "insp1",
+        latitud = null,
+        longitud = null
+    )
+    fun resultado(id: String, veredicto: Veredicto, sync: SyncEstado) = Resultado(
+        trabajoId = id,
+        inspectorId = "insp1",
+        veredicto = veredicto,
+        observaciones = "",
+        fecha = Instant.now(),
+        sync = sync,
+        fotos = emptyList()
+    )
+
+    InspecTrackTheme {
+        ListaContent(
+            uiState = UiState.Content(
+                listOf(
+                    ItemLista(completado("71", "Av. Rivadavia 6120"), resultado("71", Veredicto.APROBADO, SyncEstado.PENDIENTE)),
+                    ItemLista(completado("72", "Alberdi 1450"), resultado("72", Veredicto.RECHAZADO, SyncEstado.SINCRONIZADO))
+                )
+            ),
+            sinConexion = false,
+            tabSeleccionada = 1,
+            cantidadPendientes = 4,
+            ultimaActualizacion = null,
             onTabSelected = {},
             onTrabajoClick = {},
             onPerfilClick = {},
@@ -381,7 +439,7 @@ fun ListaScreenContentOfflinePreview() {
 
     InspecTrackTheme {
         ListaContent(
-            uiState = UiState.Content(trabajosEjemplo),
+            uiState = UiState.Content(trabajosEjemplo.map { ItemLista(trabajo = it) }),
             sinConexion = true,
             tabSeleccionada = 0,
             cantidadPendientes = 1,

@@ -91,6 +91,7 @@ fun AppNavHost(
                 factory = ViewModelFactory(container) {
                     ListaViewModel(
                         it.obtenerTrabajosPriorizadosUseCase,
+                        it.obtenerTrabajosCompletadosUseCase,
                         it.authRepository,
                         it.conectividadRepository
                     )
@@ -154,7 +155,8 @@ fun AppNavHost(
                         it.registrarResultadoUseCase,
                         it.trabajoRepository,
                         it.authRepository,
-                        it.conectividadRepository
+                        it.conectividadRepository,
+                        it.fotoRepository
                     )
                 }
             )

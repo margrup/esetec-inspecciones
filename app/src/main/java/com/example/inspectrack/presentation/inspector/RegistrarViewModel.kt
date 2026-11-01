@@ -1,5 +1,6 @@
 package com.example.inspectrack.presentation.inspector
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.inspectrack.domain.model.Foto
@@ -9,8 +10,10 @@ import com.example.inspectrack.domain.model.Veredicto
 import com.example.inspectrack.domain.model.puedeConfirmar
 import com.example.inspectrack.domain.repository.AuthRepository
 import com.example.inspectrack.domain.repository.ConectividadRepository
+import com.example.inspectrack.domain.repository.FotoRepository
 import com.example.inspectrack.domain.repository.TrabajoRepository
 import com.example.inspectrack.domain.usecase.RegistrarResultadoUseCase
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,7 +26,8 @@ class RegistrarViewModel(
     private val registrarResultadoUseCase: RegistrarResultadoUseCase,
     private val trabajoRepository: TrabajoRepository,
     private val authRepository: AuthRepository,
-    private val conectividadRepository: ConectividadRepository
+    private val conectividadRepository: ConectividadRepository,
+    private val fotoRepository: FotoRepository
 ) : ViewModel() {
 
     private val _trabajo = MutableStateFlow<Trabajo?>(null)
@@ -49,6 +53,16 @@ class RegistrarViewModel(
 
     private val _isSubmitting = MutableStateFlow(false)
     val isSubmitting: StateFlow<Boolean> = _isSubmitting.asStateFlow()
+
+    /** Mientras se comprime una foto recién sacada. */
+    private val _procesandoFoto = MutableStateFlow(false)
+    val procesandoFoto: StateFlow<Boolean> = _procesandoFoto.asStateFlow()
+
+    private val _errorFoto = MutableStateFlow<String?>(null)
+    val errorFoto: StateFlow<String?> = _errorFoto.asStateFlow()
+
+    /** Archivo temporal que la cámara está escribiendo en este momento. */
+    private var rutaCamaraPendiente: String? = null
 
     private var inspectorIdActual: String = "insp1"
 
@@ -85,23 +99,71 @@ class RegistrarViewModel(
         _observaciones.value = texto
     }
 
-    fun agregarFotoFalsa() {
-        val nuevaFoto = Foto(
-            rutaLocal = "file:///storage/emulated/0/Pictures/InspecTrack/foto_${System.currentTimeMillis()}.jpg",
-            urlRemota = null,
-            subida = false
-        )
-        _fotos.value = _fotos.value + nuevaFoto
+    /**
+     * Crea el archivo temporal donde la cámara va a escribir la foto y devuelve su ruta.
+     * La pantalla abre la cámara con esa ruta y después llama a [fotoTomada].
+     */
+    fun prepararFoto(): String? {
+        rutaCamaraPendiente?.let(fotoRepository::descartarArchivoCamara)
+        return try {
+            fotoRepository.crearArchivoParaCamara().also { rutaCamaraPendiente = it }
+        } catch (e: Exception) {
+            Log.e(TAG, "No se pudo crear el archivo para la cámara", e)
+            _errorFoto.value = "No se pudo abrir la cámara. Intentá de nuevo."
+            null
+        }
+    }
+
+    /** Resultado de la cámara: si se sacó la foto, se comprime y se agrega a la lista. */
+    fun fotoTomada(exito: Boolean) {
+        val ruta = rutaCamaraPendiente ?: return
+        rutaCamaraPendiente = null
+        if (!exito) {
+            fotoRepository.descartarArchivoCamara(ruta)
+            return
+        }
+        viewModelScope.launch {
+            _procesandoFoto.value = true
+            try {
+                val foto = fotoRepository.guardarComprimida(ruta, trabajoId)
+                _fotos.value = _fotos.value + foto
+                _errorFoto.value = null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "No se pudo guardar la foto", e)
+                _errorFoto.value = "No se pudo guardar la foto. Sacala de nuevo."
+            } finally {
+                _procesandoFoto.value = false
+            }
+        }
+    }
+
+    fun camaraNoDisponible() {
+        rutaCamaraPendiente?.let(fotoRepository::descartarArchivoCamara)
+        rutaCamaraPendiente = null
+        _errorFoto.value = "No se encontró una app de cámara en el dispositivo."
     }
 
     fun eliminarFoto(index: Int) {
-        if (index in _fotos.value.indices) {
-            _fotos.value = _fotos.value.toMutableList().apply { removeAt(index) }
+        val foto = _fotos.value.getOrNull(index) ?: return
+        _fotos.value = _fotos.value.toMutableList().apply { removeAt(index) }
+        fotoRepository.descartar(foto)
+    }
+
+    /**
+     * Si el inspector sale de la pantalla sin enviar el resultado, sus fotos no van a subirse nunca:
+     * se borran para no ocupar espacio. Las de un resultado enviado las borra el Worker al subirlas.
+     */
+    override fun onCleared() {
+        rutaCamaraPendiente?.let(fotoRepository::descartarArchivoCamara)
+        if (_resultadoExitoso.value == null) {
+            _fotos.value.forEach(fotoRepository::descartar)
         }
     }
 
     fun abrirResumen() {
-        if (puedeConfirmar(_veredicto.value, _observaciones.value)) {
+        if (!_procesandoFoto.value && puedeConfirmar(_veredicto.value, _observaciones.value)) {
             _mostrarResumen.value = true
         }
     }
@@ -127,5 +189,9 @@ class RegistrarViewModel(
                 _mostrarResumen.value = false
             }
         }
+    }
+
+    private companion object {
+        const val TAG = "InspecTrackFotos"
     }
 }

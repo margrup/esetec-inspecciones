@@ -1,5 +1,8 @@
 package com.example.inspectrack.presentation.inspector
 
+import android.content.ActivityNotFoundException
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,6 +33,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,10 +52,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.ColorPainter
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import coil3.compose.AsyncImage
 import com.example.inspectrack.domain.model.EstadoTrabajo
 import com.example.inspectrack.domain.model.Foto
 import com.example.inspectrack.domain.model.Resultado
@@ -70,6 +79,7 @@ import com.example.inspectrack.presentation.theme.StatusVenceProntoAmber
 import com.example.inspectrack.presentation.theme.StatusVenceProntoContainer
 import com.example.inspectrack.presentation.theme.StatusVencidoContainer
 import com.example.inspectrack.presentation.theme.StatusVencidoRed
+import java.io.File
 import java.time.Instant
 
 @Composable
@@ -86,6 +96,24 @@ fun RegistrarScreen(
     val mostrarResumen by viewModel.mostrarResumen.collectAsState()
     val resultadoExitoso by viewModel.resultadoExitoso.collectAsState()
     val sinConexion by viewModel.sinConexion.collectAsState()
+    val procesandoFoto by viewModel.procesandoFoto.collectAsState()
+    val errorFoto by viewModel.errorFoto.collectAsState()
+
+    // Cámara del sistema: escribe la foto original en un archivo temporal de la app (nunca en la galería).
+    val context = LocalContext.current
+    val camara = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { exito ->
+        viewModel.fotoTomada(exito)
+    }
+    val sacarFoto: () -> Unit = {
+        viewModel.prepararFoto()?.let { ruta ->
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", File(ruta))
+            try {
+                camara.launch(uri)
+            } catch (e: ActivityNotFoundException) {
+                viewModel.camaraNoDisponible()
+            }
+        }
+    }
 
     RegistrarContent(
         trabajo = trabajo,
@@ -97,14 +125,16 @@ fun RegistrarScreen(
         sinConexion = sinConexion,
         onSeleccionarVeredicto = viewModel::seleccionarVeredicto,
         onActualizarObservaciones = viewModel::actualizarObservaciones,
-        onAgregarFoto = viewModel::agregarFotoFalsa,
+        onAgregarFoto = sacarFoto,
         onEliminarFoto = viewModel::eliminarFoto,
         onAbrirResumen = viewModel::abrirResumen,
         onCerrarResumen = viewModel::cerrarResumen,
         onConfirmarYEnviar = viewModel::confirmarYEnviar,
         onCerrarClick = onCerrarClick,
         onVolverAMisTrabajos = onVolverAMisTrabajos,
-        modifier = modifier
+        modifier = modifier,
+        procesandoFoto = procesandoFoto,
+        errorFoto = errorFoto
     )
 }
 
@@ -127,7 +157,9 @@ fun RegistrarContent(
     onConfirmarYEnviar: () -> Unit,
     onCerrarClick: () -> Unit,
     onVolverAMisTrabajos: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    procesandoFoto: Boolean = false,
+    errorFoto: String? = null
 ) {
     // Si ya se registró el resultado con éxito, mostramos la pantalla de confirmación/éxito
     if (resultadoExitoso != null) {
@@ -141,7 +173,7 @@ fun RegistrarContent(
     }
 
     val esRechazadoSinObservacion = veredicto == Veredicto.RECHAZADO && observaciones.isBlank()
-    val sePuedeConfirmar = puedeConfirmar(veredicto, observaciones)
+    val sePuedeConfirmar = puedeConfirmar(veredicto, observaciones) && !procesandoFoto
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -332,16 +364,33 @@ fun RegistrarContent(
 
                         OutlinedButton(
                             onClick = onAgregarFoto,
+                            enabled = !procesandoFoto,
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.AddAPhoto,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
+                            if (procesandoFoto) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.AddAPhoto,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Sacar foto")
+                            Text(if (procesandoFoto) "Guardando…" else "Sacar foto")
                         }
+                    }
+
+                    if (errorFoto != null) {
+                        Text(
+                            text = errorFoto,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(8.dp))
@@ -366,10 +415,26 @@ fun RegistrarContent(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(
-                                            text = "Foto ${index + 1} (evidencia adjunta)",
-                                            style = MaterialTheme.typography.bodyMedium
-                                        )
+                                        Row(
+                                            modifier = Modifier.weight(1f),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            AsyncImage(
+                                                model = foto.rutaLocal?.let(::File) ?: foto.urlRemota,
+                                                contentDescription = "Foto ${index + 1}",
+                                                contentScale = ContentScale.Crop,
+                                                placeholder = ColorPainter(MaterialTheme.colorScheme.outlineVariant),
+                                                error = ColorPainter(MaterialTheme.colorScheme.outlineVariant),
+                                                modifier = Modifier
+                                                    .size(64.dp)
+                                                    .clip(RoundedCornerShape(6.dp))
+                                            )
+                                            Spacer(modifier = Modifier.width(12.dp))
+                                            Text(
+                                                text = "Foto ${index + 1}",
+                                                style = MaterialTheme.typography.bodyMedium
+                                            )
+                                        }
 
                                         IconButton(onClick = { onEliminarFoto(index) }) {
                                             Icon(
@@ -562,7 +627,7 @@ fun RegistrarScreenEdicionPreview() {
             trabajo = trabajo,
             veredicto = Veredicto.APROBADO,
             observaciones = "Se verificó la instalación y se encuentra conforme a la normativa.",
-            fotos = listOf(Foto("foto1.jpg", null, false)),
+            fotos = listOf(Foto(nombre = "foto1", rutaLocal = null, urlRemota = null)),
             mostrarResumen = false,
             resultadoExitoso = null,
             sinConexion = false,
@@ -652,7 +717,7 @@ fun RegistrarScreenResumenPreview() {
             trabajo = trabajo,
             veredicto = Veredicto.RECHAZADO,
             observaciones = "Falta tapa en caja de medidor y puesta a tierra sin certificar.",
-            fotos = listOf(Foto("foto1.jpg", null, false)),
+            fotos = listOf(Foto(nombre = "foto1", rutaLocal = null, urlRemota = null)),
             mostrarResumen = true, // Muestra el diálogo de resumen
             resultadoExitoso = null,
             sinConexion = false,

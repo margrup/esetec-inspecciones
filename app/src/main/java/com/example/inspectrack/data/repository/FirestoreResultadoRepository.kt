@@ -19,10 +19,14 @@ import kotlinx.coroutines.flow.flow
 /**
  * Resultados en la colección "resultados" de Firestore, un documento por trabajo (id = trabajoId).
  * Igual que en [FirestoreTrabajoRepository], las escrituras se encolan sin esperar al servidor.
+ *
+ * Las fotos pendientes no se suben acá: [programarSubidaFotos] encola un Worker que las sube a
+ * Storage cuando haya red (ver SubirFotosWorker).
  */
 class FirestoreResultadoRepository(
     private val firestore: FirebaseFirestore,
-    private val trabajoRepository: TrabajoRepository
+    private val trabajoRepository: TrabajoRepository,
+    private val programarSubidaFotos: (trabajoId: String, nombres: List<String>) -> Unit
 ) : ResultadoRepository {
 
     private val coleccion get() = firestore.collection(Firestore.RESULTADOS)
@@ -53,5 +57,8 @@ class FirestoreResultadoRepository(
             .addOnFailureListener { e ->
                 Log.e(Firestore.TAG, "El servidor rechazó el resultado del trabajo ${resultado.trabajoId}", e)
             }
+
+        val pendientes = resultado.fotos.filterNot { it.subida }.map { it.nombre }
+        if (pendientes.isNotEmpty()) programarSubidaFotos(resultado.trabajoId, pendientes)
     }
 }

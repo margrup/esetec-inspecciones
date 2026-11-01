@@ -23,6 +23,7 @@ internal object Firestore {
     const val CAMPO_ROL = "rol"
     const val CAMPO_EMAIL = "email"
     const val CAMPO_NOMBRE = "nombre"
+    const val CAMPO_FOTOS = "fotos"
 }
 
 // ---------- Trabajo ----------
@@ -83,7 +84,9 @@ internal fun DocumentSnapshot.aTrabajo(): Trabajo? {
 /**
  * Documento de "resultados/{trabajoId}": hay un resultado por trabajo.
  * El estado de sincronización no se guarda: se calcula al leer (ver [aResultado]).
- * Por ahora solo se guardan las fotos que ya tienen URL remota; la subida a Storage es la próxima etapa.
+ *
+ * Las fotos van como mapa { nombre: url }: la URL es null mientras la foto no se subió a Storage.
+ * Con un mapa, el Worker actualiza solo la URL de su foto (campo fotos.{nombre}) sin pisar las demás.
  */
 internal fun Resultado.aMapaFirestore(): Map<String, Any?> = mapOf(
     "trabajoId" to trabajoId,
@@ -91,16 +94,17 @@ internal fun Resultado.aMapaFirestore(): Map<String, Any?> = mapOf(
     "veredicto" to veredicto.name,
     "observaciones" to observaciones,
     "fecha" to Timestamp(fecha),
-    "fotos" to fotos.mapNotNull { it.urlRemota }
+    Firestore.CAMPO_FOTOS to fotos.associate { it.nombre to it.urlRemota }
 )
 
 /**
- * [Resultado.sync] sale de los metadatos de Firestore: si el documento tiene escrituras locales que
- * todavía no confirmó el servidor (por ejemplo, se registró sin conexión) queda PENDIENTE.
+ * [Resultado.sync] queda PENDIENTE mientras falte algo por llegar al servidor: escrituras locales
+ * que Firestore todavía no confirmó (por ejemplo, se registró sin conexión) o fotos sin subir.
  */
 internal fun DocumentSnapshot.aResultado(): Resultado? {
     if (!exists()) return null
     return try {
+        val fotos = leerFotos()
         Resultado(
             trabajoId = getString("trabajoId") ?: id,
             inspectorId = getString("inspectorId") ?: return invalido("inspectorId"),
@@ -108,16 +112,32 @@ internal fun DocumentSnapshot.aResultado(): Resultado? {
                 ?: return invalido("veredicto"),
             observaciones = getString("observaciones").orEmpty(),
             fecha = getTimestamp("fecha")?.toInstant() ?: return invalido("fecha"),
-            sync = if (metadata.hasPendingWrites()) SyncEstado.PENDIENTE else SyncEstado.SINCRONIZADO,
-            fotos = (get("fotos") as? List<*>)
-                ?.filterIsInstance<String>()
-                ?.map { url -> Foto(rutaLocal = null, urlRemota = url, subida = true) }
-                .orEmpty()
+            sync = if (metadata.hasPendingWrites() || fotos.any { !it.subida }) {
+                SyncEstado.PENDIENTE
+            } else {
+                SyncEstado.SINCRONIZADO
+            },
+            fotos = fotos
         )
     } catch (e: RuntimeException) {
         Log.w(Firestore.TAG, "Resultado ${reference.path} con datos inválidos; se ignora", e)
         null
     }
+}
+
+/**
+ * Lee el campo "fotos" ordenado por nombre (= orden en que se sacaron).
+ * También acepta el formato de la etapa anterior: una lista de URLs.
+ */
+private fun DocumentSnapshot.leerFotos(): List<Foto> = when (val campo = get(Firestore.CAMPO_FOTOS)) {
+    is Map<*, *> -> campo.entries
+        .mapNotNull { (nombre, url) ->
+            (nombre as? String)?.let { Foto(nombre = it, rutaLocal = null, urlRemota = url as? String) }
+        }
+        .sortedBy { it.nombre }
+    is List<*> -> campo.filterIsInstance<String>()
+        .mapIndexed { i, url -> Foto(nombre = "foto_$i", rutaLocal = null, urlRemota = url) }
+    else -> emptyList()
 }
 
 private fun DocumentSnapshot.invalido(campo: String): Nothing? {
