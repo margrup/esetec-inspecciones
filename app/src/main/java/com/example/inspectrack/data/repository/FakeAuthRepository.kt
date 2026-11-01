@@ -10,14 +10,15 @@ import kotlinx.coroutines.flow.asStateFlow
 
 class FakeAuthRepository : AuthRepository {
 
+    // Usuarios de prueba para tests y previews (sin Firebase). La clave puede ser cualquiera de 4+ caracteres.
     private val usuarios = mapOf(
-        "jperez" to Usuario(
+        "jperez@inspectrack.test" to Usuario(
             id = "insp1",
             nombre = "Juan Pérez",
             rol = Rol.INSPECTOR,
             zona = Zona.CAPITAL
         ),
-        "supervisor" to Usuario(
+        "supervisor@inspectrack.test" to Usuario(
             id = "sup1",
             nombre = "Carlos Gómez (Supervisor)",
             rol = Rol.SUPERVISOR,
@@ -28,17 +29,17 @@ class FakeAuthRepository : AuthRepository {
     private val _usuarioActual = MutableStateFlow<Usuario?>(null)
     override val usuarioActual: Flow<Usuario?> = _usuarioActual.asStateFlow()
 
-    override suspend fun iniciarSesion(usuario: String, clave: String): Result<Usuario> {
+    override suspend fun iniciarSesion(email: String, clave: String): Result<Usuario> {
         if (clave.length < 4) {
             return Result.failure(IllegalArgumentException("La clave debe tener al menos 4 caracteres"))
         }
 
-        val usuarioEncontrado = usuarios[usuario.lowercase().trim()]
+        val usuarioEncontrado = usuarios[email.lowercase().trim()]
         return if (usuarioEncontrado != null) {
             _usuarioActual.value = usuarioEncontrado
             Result.success(usuarioEncontrado)
         } else {
-            Result.failure(IllegalArgumentException("Credenciales inválidas"))
+            Result.failure(IllegalArgumentException("Email o contraseña incorrectos"))
         }
     }
 
