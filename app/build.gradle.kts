@@ -39,6 +39,8 @@ android {
     }
     buildFeatures {
         compose = true
+        // Necesario para BuildConfig.DEBUG (botón "Cargar datos de demo" solo en debug).
+        buildConfig = true
     }
 }
 

@@ -29,12 +29,38 @@ data class ItemTrabajoPanel(
     val urgencia: Urgencia = Urgencia.EN_PLAZO
 )
 
+/** Estado del botón "Cargar datos de demo" (solo builds debug). */
+sealed interface EstadoDatosDemo {
+    data object Inactivo : EstadoDatosDemo
+    data object Cargando : EstadoDatosDemo
+    data class Listo(val mensaje: String) : EstadoDatosDemo
+    data class Fallo(val mensaje: String) : EstadoDatosDemo
+}
+
 class PanelViewModel(
     private val trabajoRepository: TrabajoRepository,
     private val resultadoRepository: ResultadoRepository,
     private val authRepository: AuthRepository,
-    private val conectividadRepository: ConectividadRepository
+    private val conectividadRepository: ConectividadRepository,
+    /** null = el botón de datos de demo no se muestra (builds release o repositorios Fake). */
+    private val cargarDatosDemo: (suspend () -> Result<String>)? = null
 ) : ViewModel() {
+
+    val datosDemoDisponible: Boolean = cargarDatosDemo != null
+
+    private val _estadoDatosDemo = MutableStateFlow<EstadoDatosDemo>(EstadoDatosDemo.Inactivo)
+    val estadoDatosDemo: StateFlow<EstadoDatosDemo> = _estadoDatosDemo.asStateFlow()
+
+    fun cargarDatosDemo() {
+        val cargar = cargarDatosDemo ?: return
+        if (_estadoDatosDemo.value is EstadoDatosDemo.Cargando) return
+        viewModelScope.launch {
+            _estadoDatosDemo.value = EstadoDatosDemo.Cargando
+            cargar()
+                .onSuccess { _estadoDatosDemo.value = EstadoDatosDemo.Listo(it) }
+                .onFailure { _estadoDatosDemo.value = EstadoDatosDemo.Fallo(it.message ?: "Error desconocido") }
+        }
+    }
 
     private val _uiState = MutableStateFlow<UiState<List<ItemTrabajoPanel>>>(UiState.Loading)
     val uiState: StateFlow<UiState<List<ItemTrabajoPanel>>> = _uiState.asStateFlow()

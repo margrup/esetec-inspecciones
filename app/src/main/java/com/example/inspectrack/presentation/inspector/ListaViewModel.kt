@@ -9,6 +9,7 @@ import com.example.inspectrack.domain.repository.ConectividadRepository
 import com.example.inspectrack.domain.usecase.ObtenerTrabajosPriorizadosUseCase
 import com.example.inspectrack.presentation.ErrorTipo
 import com.example.inspectrack.presentation.UiState
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -41,6 +42,7 @@ class ListaViewModel(
 
     private var inspectorIdActual: String = "insp1"
     private var esPrimerIngreso: Boolean = true
+    private var cargaJob: Job? = null
 
     init {
         observarUsuarioYConectividad()
@@ -76,7 +78,10 @@ class ListaViewModel(
     fun cargarTrabajos() {
         val enLinea = !sinConexion.value
 
-        obtenerTrabajosPriorizadosUseCase(inspectorIdActual)
+        // Cancela la escucha anterior: con Firestore cada recolección abre un snapshot listener,
+        // y sin esto se acumulaba uno nuevo en cada cambio de pestaña o de conectividad.
+        cargaJob?.cancel()
+        cargaJob = obtenerTrabajosPriorizadosUseCase(inspectorIdActual)
             .onEach { todosLosTrabajos ->
                 val pendientes = todosLosTrabajos.filter { it.estado == EstadoTrabajo.PENDIENTE }
                 _cantidadPendientes.value = pendientes.size
