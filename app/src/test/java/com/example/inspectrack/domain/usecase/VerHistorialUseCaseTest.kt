@@ -35,6 +35,7 @@ class VerHistorialUseCaseTest {
         override fun observarPorPit(nroPit: String): Flow<Resultado?> = flowOf(resultados.values.find { it.trabajoId == nroPit })
         override fun observarPorTrabajo(trabajoId: String): Flow<Resultado?> = flowOf(resultados[trabajoId])
         override suspend fun registrar(resultado: Resultado) {}
+        override suspend fun contarSinEnviar(inspectorId: String): Int = 0
     }
 
     private fun crearTrabajo(id: String, nroPit: String, pitOrigen: String?) = Trabajo(

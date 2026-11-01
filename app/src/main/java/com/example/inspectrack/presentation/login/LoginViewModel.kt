@@ -14,6 +14,12 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 
+/**
+ * El Login solo aparece si no hay sesión guardada en el celular (primer ingreso o después de cerrar
+ * sesión), y para entrar hace falta internet.
+ */
+const val MENSAJE_PRIMER_INGRESO_SIN_CONEXION = "Necesitás conexión la primera vez para descargar tus trabajos"
+
 class LoginViewModel(
     private val authRepository: AuthRepository,
     private val conectividadRepository: ConectividadRepository
@@ -42,6 +48,11 @@ class LoginViewModel(
         conectividadRepository.enLinea
             .onEach { enLinea ->
                 _sinConexion.value = !enLinea
+                // Volvió la conexión: el aviso de "sin conexión" ya no corresponde.
+                val estado = _uiState.value
+                if (enLinea && estado is UiState.Error && estado.tipo == ErrorTipo.PRIMER_INGRESO_SIN_CONEXION) {
+                    _uiState.value = UiState.Empty
+                }
             }.launchIn(viewModelScope)
     }
 
@@ -82,7 +93,7 @@ class LoginViewModel(
 
         if (_sinConexion.value) {
             _uiState.value = UiState.Error(
-                mensaje = "Se requiere conexión a Internet para ingresar por primera vez.",
+                mensaje = MENSAJE_PRIMER_INGRESO_SIN_CONEXION,
                 tipo = ErrorTipo.PRIMER_INGRESO_SIN_CONEXION
             )
             return

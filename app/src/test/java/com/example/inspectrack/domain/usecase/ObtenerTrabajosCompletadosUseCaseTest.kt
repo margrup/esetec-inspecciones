@@ -40,6 +40,7 @@ class ObtenerTrabajosCompletadosUseCaseTest {
         override fun observarPorTrabajo(trabajoId: String): Flow<Resultado?> =
             flowOf(lista.find { it.trabajoId == trabajoId })
         override suspend fun registrar(resultado: Resultado) {}
+        override suspend fun contarSinEnviar(inspectorId: String): Int = 0
     }
 
     private fun crearTrabajo(id: String, vencimiento: Instant, estado: EstadoTrabajo, inspectorId: String = "insp1") = Trabajo(

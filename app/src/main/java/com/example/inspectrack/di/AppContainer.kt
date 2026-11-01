@@ -2,7 +2,9 @@ package com.example.inspectrack.di
 
 import android.content.Context
 import com.example.inspectrack.BuildConfig
+import com.example.inspectrack.data.auth.PerfilGuardado
 import com.example.inspectrack.data.demo.CargadorDatosDemo
+import com.example.inspectrack.data.repository.AndroidConectividadRepository
 import com.example.inspectrack.data.fotos.AlmacenLocalFotos
 import com.example.inspectrack.data.fotos.SubidorFotos
 import com.example.inspectrack.data.fotos.SubirFotosWorker
@@ -22,6 +24,7 @@ import com.example.inspectrack.domain.repository.TrabajoRepository
 import com.example.inspectrack.domain.segen.SegenReader
 import com.example.inspectrack.domain.usecase.AsignarTrabajoUseCase
 import com.example.inspectrack.domain.usecase.ImportarSegenUseCase
+import com.example.inspectrack.domain.usecase.ContarInspeccionesSinEnviarUseCase
 import com.example.inspectrack.domain.usecase.ObtenerTrabajosCompletadosUseCase
 import com.example.inspectrack.domain.usecase.ObtenerTrabajosPriorizadosUseCase
 import com.example.inspectrack.domain.usecase.RegistrarResultadoUseCase
@@ -92,7 +95,7 @@ class AppContainer(
 
     val authRepository: AuthRepository by lazy {
         if (useRealRepositories) {
-            FirebaseAuthRepository(FirebaseAuth.getInstance(), firestore)
+            FirebaseAuthRepository(FirebaseAuth.getInstance(), firestore, PerfilGuardado(appContext))
         } else {
             FakeAuthRepository()
         }
@@ -100,7 +103,7 @@ class AppContainer(
 
     val conectividadRepository: ConectividadRepository by lazy {
         if (useRealRepositories) {
-            FakeConectividadRepository()
+            AndroidConectividadRepository(appContext)
         } else {
             FakeConectividadRepository()
         }
@@ -126,6 +129,10 @@ class AppContainer(
 
     val obtenerTrabajosCompletadosUseCase: ObtenerTrabajosCompletadosUseCase by lazy {
         ObtenerTrabajosCompletadosUseCase(trabajoRepository, resultadoRepository)
+    }
+
+    val contarInspeccionesSinEnviarUseCase: ContarInspeccionesSinEnviarUseCase by lazy {
+        ContarInspeccionesSinEnviarUseCase(authRepository, resultadoRepository)
     }
 
     val verHistorialUseCase: VerHistorialUseCase by lazy {

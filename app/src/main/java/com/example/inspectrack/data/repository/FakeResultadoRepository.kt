@@ -2,6 +2,7 @@ package com.example.inspectrack.data.repository
 
 import com.example.inspectrack.data.demo.DatosDemo
 import com.example.inspectrack.domain.model.Resultado
+import com.example.inspectrack.domain.model.SyncEstado
 import com.example.inspectrack.domain.repository.ResultadoRepository
 import com.example.inspectrack.domain.repository.TrabajoRepository
 import kotlinx.coroutines.flow.Flow
@@ -41,4 +42,7 @@ class FakeResultadoRepository(
             lista.filterNot { it.trabajoId == resultado.trabajoId } + resultado
         }
     }
+
+    override suspend fun contarSinEnviar(inspectorId: String): Int =
+        resultadosFlow.value.count { it.inspectorId == inspectorId && it.sync == SyncEstado.PENDIENTE }
 }

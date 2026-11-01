@@ -5,11 +5,15 @@ import com.example.inspectrack.data.firestore.Firestore
 import com.example.inspectrack.data.firestore.aMapaFirestore
 import com.example.inspectrack.data.firestore.aResultado
 import com.example.inspectrack.domain.model.Resultado
+import com.example.inspectrack.domain.model.SyncEstado
 import com.example.inspectrack.domain.repository.ResultadoRepository
 import com.example.inspectrack.domain.repository.TrabajoRepository
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.MetadataChanges
+import com.google.firebase.firestore.Source
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -60,5 +64,23 @@ class FirestoreResultadoRepository(
 
         val pendientes = resultado.fotos.filterNot { it.subida }.map { it.nombre }
         if (pendientes.isNotEmpty()) programarSubidaFotos(resultado.trabajoId, pendientes)
+    }
+
+    /**
+     * Consulta solo la caché local: ahí están las escrituras que todavía no confirmó el servidor, y
+     * funciona sin conexión. El estado PENDIENTE sale de [aResultado], igual que en la Lista y el Detalle.
+     */
+    override suspend fun contarSinEnviar(inspectorId: String): Int = try {
+        coleccion.whereEqualTo(Firestore.CAMPO_INSPECTOR_ID, inspectorId)
+            .get(Source.CACHE)
+            .await()
+            .documents
+            .mapNotNull { it.aResultado() }
+            .count { it.sync == SyncEstado.PENDIENTE }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.e(Firestore.TAG, "No se pudieron contar los resultados sin enviar", e)
+        0
     }
 }

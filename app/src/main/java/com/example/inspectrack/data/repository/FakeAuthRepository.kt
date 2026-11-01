@@ -43,7 +43,10 @@ class FakeAuthRepository : AuthRepository {
         }
     }
 
-    override fun cerrarSesion() {
+    /** Los Fake viven en memoria: al abrir la app no hay sesión que recuperar. */
+    override suspend fun restaurarSesion(): Usuario? = _usuarioActual.value
+
+    override suspend fun cerrarSesion() {
         _usuarioActual.value = null
     }
 }

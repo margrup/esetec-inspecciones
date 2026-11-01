@@ -35,6 +35,7 @@ class RegistrarResultadoUseCaseTest {
         override fun observarPorPit(nroPit: String): Flow<Resultado?> = flowOf(resultados.find { it.trabajoId == nroPit })
         override fun observarPorTrabajo(trabajoId: String): Flow<Resultado?> = flowOf(resultados.find { it.trabajoId == trabajoId })
         override suspend fun registrar(resultado: Resultado) { resultados.add(resultado) }
+        override suspend fun contarSinEnviar(inspectorId: String): Int = 0
     }
 
     private fun crearTrabajo(id: String) = Trabajo(
