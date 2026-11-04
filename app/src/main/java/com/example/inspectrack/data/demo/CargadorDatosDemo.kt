@@ -27,19 +27,21 @@ class CargadorDatosDemo(private val firestore: FirebaseFirestore) {
 
         val ahora = Instant.now()
         val trabajos = DatosDemo.trabajos(ahora, inspector.uid, PREFIJO_ID)
-        val resultado = DatosDemo.resultadoRechazado(ahora, inspector.uid, PREFIJO_ID)
+        val resultados = DatosDemo.resultados(ahora, inspector.uid, PREFIJO_ID)
 
         val batch = firestore.batch()
         trabajos.forEach { trabajo ->
             batch.set(firestore.collection(Firestore.TRABAJOS).document(trabajo.id), trabajo.aMapaFirestore())
         }
-        batch.set(
-            firestore.collection(Firestore.RESULTADOS).document(resultado.trabajoId),
-            resultado.aMapaFirestore()
-        )
+        resultados.forEach { resultado ->
+            batch.set(
+                firestore.collection(Firestore.RESULTADOS).document(resultado.trabajoId),
+                resultado.aMapaFirestore()
+            )
+        }
         batch.commit().await()
 
-        Result.success("Listo: ${trabajos.size} trabajos y 1 resultado de historial para ${inspector.nombre}.")
+        Result.success("Listo: ${trabajos.size} trabajos y ${resultados.size} resultados de demo para ${inspector.nombre}.")
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
