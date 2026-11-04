@@ -355,125 +355,137 @@ private fun RevisarDatosPaso(
     val camposLeidosCount = totalCampos - camposFaltantesCount
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        modifier = Modifier.fillMaxSize()
     ) {
-        Text(
-            text = "$camposLeidosCount de $totalCampos campos leídos",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            color = PrimaryBlue
-        )
+        // Área scrolleable de los campos del SEGEN y la selección de inspector
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text(
+                text = "$camposLeidosCount de $totalCampos campos leídos",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = PrimaryBlue
+            )
 
-        CampoItemRow(label = "Dirección", valor = segenLeido.direccion, leido = !segenLeido.camposNoLeidos.contains("direccion"))
-        CampoItemRow(label = "PIT", valor = segenLeido.nroPit, leido = !segenLeido.camposNoLeidos.contains("nroPit"))
-        CampoItemRow(label = "Servicio", valor = segenLeido.servicio, leido = !segenLeido.camposNoLeidos.contains("servicio"))
-        CampoItemRow(label = "Tipo de pedido", valor = segenLeido.tipoPedido, leido = !segenLeido.camposNoLeidos.contains("tipoPedido"))
-        CampoItemRow(label = "Cliente", valor = segenLeido.cliente, leido = !segenLeido.camposNoLeidos.contains("cliente"))
-        CampoItemRow(label = "Nº de cliente", valor = segenLeido.nroCliente, leido = !segenLeido.camposNoLeidos.contains("nroCliente"))
+            CampoItemRow(label = "Dirección", valor = segenLeido.direccion, leido = !segenLeido.camposNoLeidos.contains("direccion"))
+            CampoItemRow(label = "PIT", valor = segenLeido.nroPit, leido = !segenLeido.camposNoLeidos.contains("nroPit"))
+            CampoItemRow(label = "Servicio", valor = segenLeido.servicio, leido = !segenLeido.camposNoLeidos.contains("servicio"))
+            CampoItemRow(label = "Tipo de pedido", valor = segenLeido.tipoPedido, leido = !segenLeido.camposNoLeidos.contains("tipoPedido"))
+            CampoItemRow(label = "Cliente", valor = segenLeido.cliente, leido = !segenLeido.camposNoLeidos.contains("cliente"))
+            CampoItemRow(label = "Nº de cliente", valor = segenLeido.nroCliente, leido = !segenLeido.camposNoLeidos.contains("nroCliente"))
 
-        val telefonoLeido = !segenLeido.camposNoLeidos.contains("telefonos") && !segenLeido.telefonos.isNullOrEmpty()
-        if (telefonoLeido) {
-            CampoItemRow(label = "Teléfono", valor = segenLeido.telefonos.joinToString(", "), leido = true)
-        } else {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = StatusVenceProntoContainer),
-                border = androidx.compose.foundation.BorderStroke(1.dp, StatusVenceProntoAmber)
-            ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Teléfono del cliente",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.Warning,
-                                contentDescription = null,
-                                tint = StatusVenceProntoAmber,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
+            val telefonoLeido = !segenLeido.camposNoLeidos.contains("telefonos") && !segenLeido.telefonos.isNullOrEmpty()
+            if (telefonoLeido) {
+                CampoItemRow(label = "Teléfono", valor = segenLeido.telefonos.joinToString(", "), leido = true)
+            } else {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = StatusVenceProntoContainer),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, StatusVenceProntoAmber)
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text(
-                                text = "No se pudo leer · completalo a mano",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = StatusVenceProntoAmber,
+                                text = "Teléfono del cliente",
+                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Default.Warning,
+                                    contentDescription = null,
+                                    tint = StatusVenceProntoAmber,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "No se pudo leer · completalo a mano",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = StatusVenceProntoAmber,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        OutlinedTextField(
+                            value = campoTelefono,
+                            onValueChange = onCampoTelefonoChange,
+                            label = { Text("Teléfono de contacto") },
+                            placeholder = { Text("Ej. 1144556677") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
+                }
+            }
 
-                    Spacer(modifier = Modifier.height(8.dp))
+            CampoItemRow(label = "Representante técnico", valor = segenLeido.representanteTecnico, leido = !segenLeido.camposNoLeidos.contains("representanteTecnico"))
+            CampoItemRow(label = "Partido / CABA", valor = segenLeido.partido, leido = !segenLeido.camposNoLeidos.contains("partido"))
 
-                    OutlinedTextField(
-                        value = campoTelefono,
-                        onValueChange = onCampoTelefonoChange,
-                        label = { Text("Teléfono de contacto") },
-                        placeholder = { Text("Ej. 1144556677") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text(
+                text = "Asignar a inspector:",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+
+            var dropdownExpanded by remember { mutableStateOf(false) }
+            val nombreInspectorActual = listaInspectores.find { it.first == inspectorSeleccionado }?.second ?: "Seleccionar inspector"
+
+            Box {
+                OutlinedButton(
+                    onClick = { dropdownExpanded = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Text(text = nombreInspectorActual)
+                    Spacer(modifier = Modifier.weight(1f))
+                    Icon(imageVector = Icons.Default.ArrowDropDown, contentDescription = null)
+                }
+
+                DropdownMenu(
+                    expanded = dropdownExpanded,
+                    onDismissRequest = { dropdownExpanded = false }
+                ) {
+                    listaInspectores.forEach { (id, nombre) ->
+                        DropdownMenuItem(
+                            text = { Text(nombre) },
+                            onClick = {
+                                onSeleccionarInspector(id)
+                                dropdownExpanded = false
+                            }
+                        )
+                    }
                 }
             }
         }
 
-        CampoItemRow(label = "Representante técnico", valor = segenLeido.representanteTecnico, leido = !segenLeido.camposNoLeidos.contains("representanteTecnico"))
-        CampoItemRow(label = "Partido / CABA", valor = segenLeido.partido, leido = !segenLeido.camposNoLeidos.contains("partido"))
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Text(
-            text = "Asignar a inspector:",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold
-        )
-
-        var dropdownExpanded by remember { mutableStateOf(false) }
-        val nombreInspectorActual = listaInspectores.find { it.first == inspectorSeleccionado }?.second ?: "Seleccionar inspector"
-
-        Box {
-            OutlinedButton(
-                onClick = { dropdownExpanded = true },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-            ) {
-                Text(text = nombreInspectorActual)
-                Spacer(modifier = Modifier.weight(1f))
-                Icon(imageVector = Icons.Default.ArrowDropDown, contentDescription = null)
-            }
-
-            DropdownMenu(
-                expanded = dropdownExpanded,
-                onDismissRequest = { dropdownExpanded = false }
-            ) {
-                listaInspectores.forEach { (id, nombre) ->
-                    DropdownMenuItem(
-                        text = { Text(nombre) },
-                        onClick = {
-                            onSeleccionarInspector(id)
-                            dropdownExpanded = false
-                        }
-                    )
-                }
-            }
+        // Botón fijo en la parte inferior de la pantalla
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surface)
+                .padding(16.dp)
+        ) {
+            PrimaryBottomButton(
+                texto = "Asignar trabajo",
+                enabled = inspectorSeleccionado != null,
+                onClick = onAsignarTrabajo
+            )
         }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        PrimaryBottomButton(
-            texto = "Asignar trabajo",
-            enabled = inspectorSeleccionado != null,
-            onClick = onAsignarTrabajo
-        )
     }
 }
 
