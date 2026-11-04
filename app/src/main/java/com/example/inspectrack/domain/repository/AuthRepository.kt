@@ -6,6 +6,9 @@ import kotlinx.coroutines.flow.Flow
 interface AuthRepository {
     val usuarioActual: Flow<Usuario?>
 
+    /** Observa la lista de usuarios con rol de inspector registrados en la app/base de datos. */
+    fun observarInspectores(): Flow<List<Usuario>>
+
     suspend fun iniciarSesion(email: String, clave: String): Result<Usuario>
 
     /**

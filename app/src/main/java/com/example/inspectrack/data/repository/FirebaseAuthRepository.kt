@@ -19,9 +19,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
@@ -44,6 +46,30 @@ class FirebaseAuthRepository(
 
     private val _usuarioActual = MutableStateFlow<Usuario?>(null)
     override val usuarioActual: Flow<Usuario?> = _usuarioActual.asStateFlow()
+
+    override fun observarInspectores(): Flow<List<Usuario>> = callbackFlow {
+        val registro = firestore.collection(COLECCION_USUARIOS)
+            .whereEqualTo(CAMPO_ROL, Rol.INSPECTOR.name)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    Log.e(TAG, "Error al escuchar inspectores", error)
+                    trySend(emptyList())
+                    close()
+                    return@addSnapshotListener
+                }
+                val inspectores = snapshot?.documents?.mapNotNull { doc ->
+                    val uid = doc.id
+                    val nombre = doc.getString(CAMPO_NOMBRE) ?: return@mapNotNull null
+                    val rolStr = doc.getString(CAMPO_ROL) ?: return@mapNotNull null
+                    val rol = Rol.entries.find { it.name == rolStr } ?: return@mapNotNull null
+                    val zonaStr = doc.getString(CAMPO_ZONA) ?: return@mapNotNull null
+                    val zona = Zona.entries.find { it.name == zonaStr } ?: return@mapNotNull null
+                    Usuario(id = uid, nombre = nombre, rol = rol, zona = zona)
+                }.orEmpty()
+                trySend(inspectores)
+            }
+        awaitClose { registro.remove() }
+    }
 
     /** Para actualizar el perfil en segundo plano sin demorar el arranque. */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

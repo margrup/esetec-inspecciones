@@ -41,10 +41,8 @@ service cloud.firestore {
 
     // ---------- trabajos ----------
     match /trabajos/{trabajoId} {
-      // Inspector: solo los suyos. Las consultas tienen que filtrar por inspectorId == su uid,
-      // si no Firestore las rechaza enteras.
-      allow read: if esSupervisor()
-                  || (esInspector() && resource.data.inspectorId == request.auth.uid);
+      // Supervisor e Inspector pueden consultar trabajos (permite ver el trabajo anterior de un PIT aunque sea de otro inspector).
+      allow read: if esSupervisor() || esInspector();
 
       allow create, delete: if esSupervisor();
 
@@ -60,8 +58,8 @@ service cloud.firestore {
     // ---------- resultados ----------
     // Un documento por trabajo: resultados/{trabajoId}.
     match /resultados/{trabajoId} {
-      allow read: if esSupervisor()
-                  || (esInspector() && trabajoAsignadoAMi(trabajoId));
+      // Supervisor e Inspector pueden consultar resultados (permite ver el historial previo de un PIT aunque lo haya hecho otro inspector).
+      allow read: if esSupervisor() || esInspector();
 
       // Inspector: solo el resultado de un trabajo suyo, firmado con su propio uid.
       allow create, update: if esSupervisor()

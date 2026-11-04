@@ -86,11 +86,7 @@ class PanelViewModel(
     private val _filtroPorVencer = MutableStateFlow(false)
     val filtroPorVencer: StateFlow<Boolean> = _filtroPorVencer.asStateFlow()
 
-    private val _listaInspectores = MutableStateFlow(
-        listOf(
-            "insp1" to "Juan Pérez"
-        )
-    )
+    private val _listaInspectores = MutableStateFlow<List<Pair<String, String>>>(emptyList())
     val listaInspectores: StateFlow<List<Pair<String, String>>> = _listaInspectores.asStateFlow()
 
     init {
@@ -105,6 +101,11 @@ class PanelViewModel(
                 }
             }.launchIn(viewModelScope)
 
+        authRepository.observarInspectores()
+            .onEach { inspectores ->
+                _listaInspectores.value = inspectores.map { it.id to it.nombre }
+            }.launchIn(viewModelScope)
+
         conectividadRepository.enLinea
             .onEach { enLinea ->
                 _sinConexion.value = !enLinea
@@ -113,8 +114,9 @@ class PanelViewModel(
         combine(
             trabajoRepository.observarTodos(),
             _inspectorFiltro,
-            _filtroPorVencer
-        ) { trabajos, inspectorId, soloPorVencer ->
+            _filtroPorVencer,
+            _listaInspectores
+        ) { trabajos, inspectorId, soloPorVencer, _ ->
             actualizarPanel(trabajos, inspectorId, soloPorVencer)
         }.launchIn(viewModelScope)
     }
@@ -167,7 +169,11 @@ class PanelViewModel(
                 resultadoRepository.observarPorTrabajo(trabajo.id).firstOrNull()
             } else null
 
-            val nombreInsp = _listaInspectores.value.find { it.first == trabajo.inspectorId }?.second ?: "Sin asignar"
+            val nombreInsp = if (trabajo.inspectorId != null) {
+                _listaInspectores.value.find { it.first == trabajo.inspectorId }?.second ?: trabajo.inspectorId
+            } else {
+                "Sin asignar"
+            }
 
             ItemTrabajoPanel(
                 trabajo = trabajo,

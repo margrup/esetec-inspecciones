@@ -41,14 +41,10 @@ class ImportarViewModel(
     private val _segenLeido = MutableStateFlow<SegenLeido?>(null)
     val segenLeido: StateFlow<SegenLeido?> = _segenLeido.asStateFlow()
 
-    private val _inspectorSeleccionado = MutableStateFlow<String?>("insp1")
+    private val _inspectorSeleccionado = MutableStateFlow<String?>(null)
     val inspectorSeleccionado: StateFlow<String?> = _inspectorSeleccionado.asStateFlow()
 
-    private val _listaInspectores = MutableStateFlow(
-        listOf(
-            "insp1" to "Juan Pérez"
-        )
-    )
+    private val _listaInspectores = MutableStateFlow<List<Pair<String, String>>>(emptyList())
     val listaInspectores: StateFlow<List<Pair<String, String>>> = _listaInspectores.asStateFlow()
 
     private val _trabajoAsignado = MutableStateFlow<Trabajo?>(null)
@@ -63,6 +59,15 @@ class ImportarViewModel(
         conectividadRepository.enLinea
             .onEach { enLinea ->
                 _sinConexion.value = !enLinea
+            }.launchIn(viewModelScope)
+
+        authRepository.observarInspectores()
+            .onEach { inspectores ->
+                val lista = inspectores.map { it.id to it.nombre }
+                _listaInspectores.value = lista
+                if (_inspectorSeleccionado.value == null || lista.none { it.first == _inspectorSeleccionado.value }) {
+                    _inspectorSeleccionado.value = lista.firstOrNull()?.first
+                }
             }.launchIn(viewModelScope)
     }
 
