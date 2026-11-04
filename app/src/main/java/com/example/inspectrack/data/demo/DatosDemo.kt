@@ -142,6 +142,20 @@ object DatosDemo {
         )
     )
 
+    /** Resultados de demo (incluye el rechazado del trabajo 5 e inspección aprobada de Carabobo 520). */
+    fun resultados(ahora: Instant, inspectorId: String, prefijoId: String = ""): List<Resultado> = listOf(
+        resultadoRechazado(ahora, inspectorId, prefijoId),
+        Resultado(
+            trabajoId = "${prefijoId}6",
+            inspectorId = inspectorId,
+            veredicto = Veredicto.APROBADO,
+            observaciones = "Inspección de caja subterránea aprobada. Parámetros de aislación y conexión conformes.",
+            fecha = ahora,
+            sync = SyncEstado.SINCRONIZADO,
+            fotos = emptyList()
+        )
+    )
+
     /** Resultado rechazado del trabajo 5 (PIT 2600034871), que es el historial del trabajo 2. */
     fun resultadoRechazado(ahora: Instant, inspectorId: String, prefijoId: String = ""): Resultado = Resultado(
         trabajoId = "${prefijoId}5",

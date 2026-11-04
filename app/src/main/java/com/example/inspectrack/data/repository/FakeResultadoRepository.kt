@@ -15,10 +15,7 @@ class FakeResultadoRepository(
     private val trabajoRepository: TrabajoRepository? = null
 ) : ResultadoRepository {
 
-    private val resultadosIniciales = listOf(
-        // Trabajo "5", con nroPit == "2600034871"
-        DatosDemo.resultadoRechazado(ahora = Instant.now(), inspectorId = "insp1")
-    )
+    private val resultadosIniciales = DatosDemo.resultados(ahora = Instant.now(), inspectorId = "insp1")
 
     private val resultadosFlow = MutableStateFlow(resultadosIniciales)
 
