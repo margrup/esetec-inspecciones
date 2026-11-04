@@ -4,7 +4,6 @@ import android.util.Log
 import com.example.inspectrack.data.firestore.Firestore
 import com.example.inspectrack.data.firestore.aMapaFirestore
 import com.example.inspectrack.data.firestore.aTrabajo
-import com.example.inspectrack.domain.model.Rol
 import com.example.inspectrack.domain.model.Trabajo
 import com.example.inspectrack.domain.repository.AuthRepository
 import com.example.inspectrack.domain.repository.TrabajoRepository
@@ -14,7 +13,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.tasks.await
 
 /**
@@ -27,7 +25,7 @@ import kotlinx.coroutines.tasks.await
  */
 class FirestoreTrabajoRepository(
     private val firestore: FirebaseFirestore,
-    private val authRepository: AuthRepository
+    authRepository: AuthRepository
 ) : TrabajoRepository {
 
     private val coleccion get() = firestore.collection(Firestore.TRABAJOS)
@@ -48,13 +46,13 @@ class FirestoreTrabajoRepository(
     }
 
     override suspend fun obtenerPorPit(nroPit: String): Trabajo? = try {
-        var consulta: Query = coleccion.whereEqualTo(Firestore.CAMPO_NRO_PIT, nroPit)
-        // Un inspector solo puede consultar sus propios trabajos (ver firestore.rules).
-        val usuario = authRepository.usuarioActual.first()
-        if (usuario?.rol == Rol.INSPECTOR) {
-            consulta = consulta.whereEqualTo(Firestore.CAMPO_INSPECTOR_ID, usuario.id)
-        }
-        consulta.limit(1).get().await().documents.firstOrNull()?.aTrabajo()
+        coleccion.whereEqualTo(Firestore.CAMPO_NRO_PIT, nroPit)
+            .limit(1)
+            .get()
+            .await()
+            .documents
+            .firstOrNull()
+            ?.aTrabajo()
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

@@ -7,6 +7,7 @@ import com.example.inspectrack.domain.repository.AuthRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOf
 
 class FakeAuthRepository : AuthRepository {
 
@@ -28,6 +29,9 @@ class FakeAuthRepository : AuthRepository {
 
     private val _usuarioActual = MutableStateFlow<Usuario?>(null)
     override val usuarioActual: Flow<Usuario?> = _usuarioActual.asStateFlow()
+
+    override fun observarInspectores(): Flow<List<Usuario>> =
+        flowOf(usuarios.values.filter { it.rol == Rol.INSPECTOR })
 
     override suspend fun iniciarSesion(email: String, clave: String): Result<Usuario> {
         if (clave.length < 4) {

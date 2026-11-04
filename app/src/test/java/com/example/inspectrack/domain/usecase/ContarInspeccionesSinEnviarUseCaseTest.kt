@@ -17,6 +17,7 @@ class ContarInspeccionesSinEnviarUseCaseTest {
 
     private class FakeAuthRepository(usuario: Usuario?) : AuthRepository {
         override val usuarioActual: Flow<Usuario?> = MutableStateFlow(usuario)
+        override fun observarInspectores(): Flow<List<Usuario>> = flowOf(emptyList())
         override suspend fun iniciarSesion(email: String, clave: String): Result<Usuario> =
             Result.failure(UnsupportedOperationException())
         override suspend fun restaurarSesion(): Usuario? = null
