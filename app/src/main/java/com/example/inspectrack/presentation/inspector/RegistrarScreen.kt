@@ -109,7 +109,7 @@ fun RegistrarScreen(
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", File(ruta))
             try {
                 camara.launch(uri)
-            } catch (e: ActivityNotFoundException) {
+            } catch (_: ActivityNotFoundException) {
                 viewModel.camaraNoDisponible()
             }
         }
@@ -172,7 +172,7 @@ fun RegistrarContent(
         return
     }
 
-    val esRechazadoSinObservacion = veredicto == Veredicto.RECHAZADO && observaciones.isBlank()
+    val esRechazadoSinObservacion = (veredicto == Veredicto.RECHAZADO) && observaciones.isBlank()
     val sePuedeConfirmar = puedeConfirmar(veredicto, observaciones) && !procesandoFoto
 
     Scaffold(

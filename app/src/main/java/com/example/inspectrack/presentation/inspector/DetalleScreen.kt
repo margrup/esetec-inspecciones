@@ -3,6 +3,7 @@ package com.example.inspectrack.presentation.inspector
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.core.net.toUri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -137,7 +138,7 @@ fun DetalleContent(
             )
         },
         bottomBar = {
-            if (trabajoActual != null && trabajoActual.estado != EstadoTrabajo.COMPLETADO) {
+            if ((trabajoActual != null) && (trabajoActual.estado != EstadoTrabajo.COMPLETADO)) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -273,7 +274,7 @@ fun DetalleContent(
                                         fontWeight = FontWeight.Bold
                                     )
 
-                                    if (!trabajo.entreCalles.isNull_or_blank()) {
+                                    if (!trabajo.entreCalles.isNullOrBlank()) {
                                         Text(
                                             text = "Entre calles: ${trabajo.entreCalles}",
                                             style = MaterialTheme.typography.bodyMedium,
@@ -281,7 +282,7 @@ fun DetalleContent(
                                         )
                                     }
 
-                                    if (!trabajo.partido.isNull_or_blank()) {
+                                    if (!trabajo.partido.isNullOrBlank()) {
                                         Text(
                                             text = "Partido / Localidad: ${trabajo.partido}",
                                             style = MaterialTheme.typography.bodyMedium,
@@ -318,10 +319,10 @@ fun DetalleContent(
                                         }
 
                                         val telefonoPrincipal = trabajo.telefonos.firstOrNull()
-                                        if (!telefonoPrincipal.isNull_or_blank()) {
+                                        if (!telefonoPrincipal.isNullOrBlank()) {
                                             OutlinedButton(
                                                 onClick = {
-                                                    llamarTelefono(context, telefonoPrincipal!!)
+                                                    llamarTelefono(context, telefonoPrincipal)
                                                 },
                                                 modifier = Modifier
                                                     .weight(1f)
@@ -510,20 +511,18 @@ private val FORMATO_FECHA: DateTimeFormatter =
 
 private fun formatearFecha(fecha: Instant): String = FORMATO_FECHA.format(fecha)
 
-private fun String?.isNull_or_blank(): Boolean = this == null || this.isBlank()
-
 private fun abrirMapa(context: Context, latitud: Double?, longitud: Double?, direccion: String) {
     val uri = if (latitud != null && longitud != null) {
-        Uri.parse("geo:$latitud,$longitud?q=$latitud,$longitud(${Uri.encode(direccion)})")
+        "geo:$latitud,$longitud?q=$latitud,$longitud(${Uri.encode(direccion)})".toUri()
     } else {
-        Uri.parse("geo:0,0?q=${Uri.encode(direccion)}")
+        "geo:0,0?q=${Uri.encode(direccion)}".toUri()
     }
     val intent = Intent(Intent.ACTION_VIEW, uri)
     context.startActivity(intent)
 }
 
 private fun llamarTelefono(context: Context, telefono: String) {
-    val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$telefono"))
+    val intent = Intent(Intent.ACTION_DIAL, "tel:$telefono".toUri())
     context.startActivity(intent)
 }
 
