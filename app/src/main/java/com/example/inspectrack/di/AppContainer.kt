@@ -15,6 +15,7 @@ import com.example.inspectrack.data.repository.FakeTrabajoRepository
 import com.example.inspectrack.data.repository.FirebaseAuthRepository
 import com.example.inspectrack.data.repository.FirestoreResultadoRepository
 import com.example.inspectrack.data.repository.FirestoreTrabajoRepository
+import com.example.inspectrack.data.segen.DocxSegenReader
 import com.example.inspectrack.data.segen.FakeSegenReader
 import com.example.inspectrack.domain.repository.AuthRepository
 import com.example.inspectrack.domain.repository.ConectividadRepository
@@ -110,11 +111,7 @@ class AppContainer(
     }
 
     val segenReader: SegenReader by lazy {
-        if (useRealRepositories) {
-            FakeSegenReader()
-        } else {
-            FakeSegenReader()
-        }
+        DocxSegenReader()
     }
 
     /** Botón "Cargar datos de demo" del Panel: existe solo en builds debug y con Firebase. */
