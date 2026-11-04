@@ -68,3 +68,4 @@ e) Ver trabajos completados:
 REQUISITOS DE ENTORNOS Y RECOMPILACION:
 - JDK 11 / 17.
 - SDK Mínimo: Android 8.0 (API 26).
+
