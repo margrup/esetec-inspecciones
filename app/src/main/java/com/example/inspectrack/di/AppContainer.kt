@@ -27,6 +27,7 @@ import com.example.inspectrack.domain.usecase.AsignarTrabajoUseCase
 import com.example.inspectrack.domain.usecase.ImportarSegenUseCase
 import com.example.inspectrack.domain.usecase.ContarInspeccionesSinEnviarUseCase
 import com.example.inspectrack.domain.usecase.ObtenerTrabajosCompletadosUseCase
+import com.example.inspectrack.domain.usecase.ObtenerTrabajosDibujanteUseCase
 import com.example.inspectrack.domain.usecase.ObtenerTrabajosPriorizadosUseCase
 import com.example.inspectrack.domain.usecase.RegistrarResultadoUseCase
 import com.example.inspectrack.domain.usecase.VerHistorialUseCase
@@ -126,6 +127,10 @@ class AppContainer(
 
     val obtenerTrabajosCompletadosUseCase: ObtenerTrabajosCompletadosUseCase by lazy {
         ObtenerTrabajosCompletadosUseCase(trabajoRepository, resultadoRepository)
+    }
+
+    val obtenerTrabajosDibujanteUseCase: ObtenerTrabajosDibujanteUseCase by lazy {
+        ObtenerTrabajosDibujanteUseCase(trabajoRepository)
     }
 
     val contarInspeccionesSinEnviarUseCase: ContarInspeccionesSinEnviarUseCase by lazy {

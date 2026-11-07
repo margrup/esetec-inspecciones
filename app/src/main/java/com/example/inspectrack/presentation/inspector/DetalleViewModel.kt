@@ -67,7 +67,7 @@ class DetalleViewModel(
                 resultadoAnterior = verHistorialUseCase(trabajo)
             )
 
-            if (trabajo.estado == EstadoTrabajo.COMPLETADO) {
+            if (trabajo.estado != EstadoTrabajo.PENDIENTE) {
                 // Se sigue escuchando: cuando terminan de subir las fotos, el chip pasa solo de
                 // "Pendiente de sincronizar" a "Sincronizado".
                 resultadoRepository.observarPorTrabajo(trabajo.id).collect { resultado ->

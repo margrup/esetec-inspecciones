@@ -42,7 +42,7 @@ class RegistrarResultadoUseCase(
 
         val trabajoExistente = trabajoRepository.obtener(trabajoId)
         if (trabajoExistente != null) {
-            trabajoRepository.guardar(trabajoExistente.copy(estado = EstadoTrabajo.COMPLETADO))
+            trabajoRepository.guardar(trabajoExistente.copy(estado = EstadoTrabajo.REVISADO_INSPECTOR))
         }
 
         return Result.success(resultado)

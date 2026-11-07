@@ -54,6 +54,7 @@ class RegistrarResultadoUseCaseTest {
         vencimiento = fecha,
         estado = EstadoTrabajo.PENDIENTE,
         inspectorId = "insp1",
+        dibujanteId = null,
         latitud = null,
         longitud = null
     )
@@ -85,6 +86,6 @@ class RegistrarResultadoUseCaseTest {
 
         // Verificamos que el trabajo pasó a COMPLETADO
         val trabajoGuardado = trabajoRepo.obtener("1")
-        assertEquals(EstadoTrabajo.COMPLETADO, trabajoGuardado?.estado)
+        assertEquals(EstadoTrabajo.REVISADO_INSPECTOR, trabajoGuardado?.estado)
     }
 }

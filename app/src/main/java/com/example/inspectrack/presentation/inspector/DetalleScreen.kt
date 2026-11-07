@@ -138,7 +138,7 @@ fun DetalleContent(
             )
         },
         bottomBar = {
-            if ((trabajoActual != null) && (trabajoActual.estado != EstadoTrabajo.COMPLETADO)) {
+            if ((trabajoActual != null) && (trabajoActual.estado == EstadoTrabajo.PENDIENTE)) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -222,7 +222,7 @@ fun DetalleContent(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                if (trabajo.estado == EstadoTrabajo.COMPLETADO) {
+                                if (trabajo.estado != EstadoTrabajo.PENDIENTE) {
                                     Text(
                                         text = resultadoActual?.let { "Completado el ${formatearFecha(it.fecha)}" }
                                             ?: "Completado",
@@ -448,7 +448,7 @@ fun DetalleContent(
                             }
 
                             // Si el trabajo ya está completado, mostrar el resultado registrado
-                            if (trabajo.estado == EstadoTrabajo.COMPLETADO && resultadoActual != null) {
+                            if (trabajo.estado != EstadoTrabajo.PENDIENTE && resultadoActual != null) {
                                 Card(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(12.dp),
@@ -561,6 +561,7 @@ fun DetalleScreenPendienteConHistorialPreview() {
         vencimiento = Instant.now().plusSeconds(18000),
         estado = EstadoTrabajo.PENDIENTE,
         inspectorId = "insp1",
+        dibujanteId = null,
         latitud = -34.6288,
         longitud = -58.4412
     )
@@ -610,6 +611,7 @@ fun DetalleScreenSinHistorialPreview() {
         vencimiento = Instant.now().minusSeconds(86400),
         estado = EstadoTrabajo.PENDIENTE,
         inspectorId = "insp1",
+        dibujanteId = null,
         latitud = null,
         longitud = null
     )
@@ -649,6 +651,7 @@ fun DetalleScreenOfflinePreview() {
         vencimiento = Instant.now().minusSeconds(86400),
         estado = EstadoTrabajo.PENDIENTE,
         inspectorId = "insp1",
+        dibujanteId = null,
         latitud = null,
         longitud = null
     )
@@ -688,6 +691,7 @@ fun DetalleScreenCompletadoPreview() {
         vencimiento = Instant.now().minusSeconds(86400 * 10),
         estado = EstadoTrabajo.COMPLETADO,
         inspectorId = "insp1",
+        dibujanteId = null,
         latitud = null,
         longitud = null
     )

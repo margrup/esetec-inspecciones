@@ -18,6 +18,8 @@ data class Trabajo(
     val vencimiento: Instant,
     val estado: EstadoTrabajo,
     val inspectorId: String?,
+    val dibujanteId: String? = null,
     val latitud: Double?,
-    val longitud: Double?
+    val longitud: Double?,
+    val archivoCadUrl: String? = null
 )

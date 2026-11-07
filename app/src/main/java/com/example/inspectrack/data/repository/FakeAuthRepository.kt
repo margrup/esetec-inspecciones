@@ -24,6 +24,12 @@ class FakeAuthRepository : AuthRepository {
             nombre = "Carlos Gómez (Supervisor)",
             rol = Rol.SUPERVISOR,
             zona = Zona.CAPITAL
+        ),
+        "dibujante@demo.com" to Usuario(
+            id = "dib1",
+            nombre = "Ana Martínez",
+            rol = Rol.DIBUJANTE,
+            zona = Zona.CAPITAL
         )
     )
 
@@ -32,6 +38,9 @@ class FakeAuthRepository : AuthRepository {
 
     override fun observarInspectores(): Flow<List<Usuario>> =
         flowOf(usuarios.values.filter { it.rol == Rol.INSPECTOR })
+
+    override fun observarDibujantes(): Flow<List<Usuario>> =
+        flowOf(usuarios.values.filter { it.rol == Rol.DIBUJANTE })
 
     override suspend fun iniciarSesion(email: String, clave: String): Result<Usuario> {
         if (clave.length < 4) {

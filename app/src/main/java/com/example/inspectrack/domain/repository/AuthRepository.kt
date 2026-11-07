@@ -9,6 +9,9 @@ interface AuthRepository {
     /** Observa la lista de usuarios con rol de inspector registrados en la app/base de datos. */
     fun observarInspectores(): Flow<List<Usuario>>
 
+    /** Observa la lista de usuarios con rol de dibujante registrados en la app/base de datos. */
+    fun observarDibujantes(): Flow<List<Usuario>>
+
     suspend fun iniciarSesion(email: String, clave: String): Result<Usuario>
 
     /**

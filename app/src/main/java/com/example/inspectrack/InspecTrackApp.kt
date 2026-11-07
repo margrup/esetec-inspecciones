@@ -11,6 +11,6 @@ class InspecTrackApp : Application() {
     override fun onCreate() {
         super.onCreate()
         // true = Firebase (Auth, Firestore y Storage). false = repositorios Fake en memoria.
-        container = AppContainer(context = this, useRealRepositories = true)
+        container = AppContainer(context = this, useRealRepositories = false)
     }
 }

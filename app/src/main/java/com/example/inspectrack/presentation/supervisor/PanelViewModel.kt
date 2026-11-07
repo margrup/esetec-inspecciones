@@ -89,6 +89,9 @@ class PanelViewModel(
     private val _listaInspectores = MutableStateFlow<List<Pair<String, String>>>(emptyList())
     val listaInspectores: StateFlow<List<Pair<String, String>>> = _listaInspectores.asStateFlow()
 
+    private val _listaDibujantes = MutableStateFlow<List<Pair<String, String>>>(emptyList())
+    val listaDibujantes: StateFlow<List<Pair<String, String>>> = _listaDibujantes.asStateFlow()
+
     init {
         observarUsuarioYConectividad()
     }
@@ -104,6 +107,11 @@ class PanelViewModel(
         authRepository.observarInspectores()
             .onEach { inspectores ->
                 _listaInspectores.value = inspectores.map { it.id to it.nombre }
+            }.launchIn(viewModelScope)
+
+        authRepository.observarDibujantes()
+            .onEach { dibujantes ->
+                _listaDibujantes.value = dibujantes.map { it.id to it.nombre }
             }.launchIn(viewModelScope)
 
         conectividadRepository.enLinea
@@ -127,6 +135,20 @@ class PanelViewModel(
 
     fun toggleFiltroPorVencer() {
         _filtroPorVencer.value = !_filtroPorVencer.value
+    }
+
+    fun asignarDibujante(trabajo: Trabajo, dibujanteId: String) {
+        viewModelScope.launch {
+            val actualizado = trabajo.copy(estado = EstadoTrabajo.ASIGNADO_DIBUJANTE, dibujanteId = dibujanteId)
+            trabajoRepository.guardar(actualizado)
+        }
+    }
+
+    fun cerrarOrden(trabajo: Trabajo) {
+        viewModelScope.launch {
+            val actualizado = trabajo.copy(estado = EstadoTrabajo.COMPLETADO)
+            trabajoRepository.guardar(actualizado)
+        }
     }
 
     fun reintentar() {
@@ -165,7 +187,7 @@ class PanelViewModel(
         }
 
         val items = filtrados.map { trabajo ->
-            val resultado = if (trabajo.estado == EstadoTrabajo.COMPLETADO) {
+            val resultado = if (trabajo.estado != EstadoTrabajo.PENDIENTE) {
                 resultadoRepository.observarPorTrabajo(trabajo.id).firstOrNull()
             } else null
 

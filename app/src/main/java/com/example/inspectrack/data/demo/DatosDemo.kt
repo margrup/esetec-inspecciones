@@ -118,7 +118,8 @@ object DatosDemo {
             estado = EstadoTrabajo.COMPLETADO,
             inspectorId = inspectorId,
             latitud = -34.6288,
-            longitud = -58.4412
+            longitud = -58.4412,
+            archivoCadUrl = "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf"
         ),
         // 6. Completado
         Trabajo(
@@ -138,7 +139,8 @@ object DatosDemo {
             estado = EstadoTrabajo.COMPLETADO,
             inspectorId = inspectorId,
             latitud = -34.6260,
-            longitud = -58.4550
+            longitud = -58.4550,
+            archivoCadUrl = "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf"
         )
     )
 

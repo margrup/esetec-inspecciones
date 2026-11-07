@@ -59,6 +59,7 @@ class ObtenerTrabajosCompletadosUseCaseTest {
         vencimiento = vencimiento,
         estado = estado,
         inspectorId = inspectorId,
+        dibujanteId = null,
         latitud = null,
         longitud = null
     )

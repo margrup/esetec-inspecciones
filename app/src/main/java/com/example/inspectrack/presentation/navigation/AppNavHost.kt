@@ -20,6 +20,8 @@ import com.example.inspectrack.domain.model.Usuario
 import com.example.inspectrack.presentation.ViewModelFactory
 import com.example.inspectrack.presentation.arranque.ArranqueScreen
 import com.example.inspectrack.presentation.arranque.ArranqueViewModel
+import com.example.inspectrack.presentation.dibujante.DibujanteDetalleScreen
+import com.example.inspectrack.presentation.dibujante.DibujanteListaScreen
 import com.example.inspectrack.presentation.components.ConfirmarCerrarSesionDialog
 import com.example.inspectrack.presentation.inspector.DetalleScreen
 import com.example.inspectrack.presentation.inspector.DetalleViewModel
@@ -42,6 +44,8 @@ object Rutas {
     const val ARRANQUE = "arranque"
     const val LOGIN = "login"
     const val LISTA = "lista"
+    const val DIBUJANTE_LISTA = "dibujante_lista"
+    const val DIBUJANTE_DETALLE = "dibujante_detalle"
     const val MAPA = "mapa"
     const val DETALLE = "detalle/{trabajoId}"
     const val REGISTRAR = "registrar/{trabajoId}"
@@ -100,6 +104,7 @@ fun AppNavHost(
         val destino = when (usuario.rol) {
             Rol.INSPECTOR -> Rutas.LISTA
             Rol.SUPERVISOR -> Rutas.PANEL
+            Rol.DIBUJANTE -> Rutas.DIBUJANTE_LISTA
         }
         navController.navigate(destino) {
             popUpTo(rutaAnterior) { inclusive = true }
@@ -239,6 +244,44 @@ fun AppNavHost(
                 viewModel = vm,
                 onPerfilClick = cerrarSesion,
                 onImportarClick = { navController.navigate(Rutas.IMPORTAR) }
+            )
+        }
+
+        // Dibujante
+        composable(Rutas.DIBUJANTE_LISTA) {
+            val vm = viewModel<com.example.inspectrack.presentation.dibujante.DibujanteListaViewModel>(
+                factory = ViewModelFactory(container) {
+                    com.example.inspectrack.presentation.dibujante.DibujanteListaViewModel(
+                        it.authRepository,
+                        it.conectividadRepository,
+                        it.obtenerTrabajosDibujanteUseCase
+                    )
+                }
+            )
+            com.example.inspectrack.presentation.dibujante.DibujanteListaScreen(
+                viewModel = vm,
+                onTrabajoSeleccionado = { id ->
+                    navController.navigate("${Rutas.DIBUJANTE_DETALLE}/$id")
+                },
+                onPerfilClick = cerrarSesion
+            )
+        }
+        composable(
+            route = "${Rutas.DIBUJANTE_DETALLE}/{trabajoId}",
+            arguments = listOf(navArgument("trabajoId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val trabajoId = backStackEntry.arguments?.getString("trabajoId").orEmpty()
+            val vm = viewModel<com.example.inspectrack.presentation.dibujante.DibujanteDetalleViewModel>(
+                factory = ViewModelFactory(container) {
+                    com.example.inspectrack.presentation.dibujante.DibujanteDetalleViewModel(
+                        trabajoId,
+                        it.trabajoRepository
+                    )
+                }
+            )
+            com.example.inspectrack.presentation.dibujante.DibujanteDetalleScreen(
+                viewModel = vm,
+                onVolver = { navController.popBackStack() }
             )
         }
 

@@ -30,7 +30,7 @@ class ObtenerTrabajosCompletadosUseCase(
     @OptIn(ExperimentalCoroutinesApi::class)
     operator fun invoke(inspectorId: String): Flow<List<TrabajoCompletado>> =
         trabajoRepository.observarDelInspector(inspectorId)
-            .map { trabajos -> trabajos.filter { it.estado == EstadoTrabajo.COMPLETADO } }
+            .map { trabajos -> trabajos.filter { it.estado != EstadoTrabajo.PENDIENTE } }
             .flatMapLatest { completados ->
                 if (completados.isEmpty()) {
                     flowOf(emptyList())

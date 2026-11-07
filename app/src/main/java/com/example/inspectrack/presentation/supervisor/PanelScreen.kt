@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.core.net.toUri
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Inbox
+import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -31,8 +33,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -75,7 +79,7 @@ fun PanelScreen(
     viewModel: PanelViewModel,
     onPerfilClick: () -> Unit,
     onImportarClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val sinConexion by viewModel.sinConexion.collectAsState()
@@ -86,6 +90,7 @@ fun PanelScreen(
     val inspectorFiltro by viewModel.inspectorFiltro.collectAsState()
     val filtroPorVencer by viewModel.filtroPorVencer.collectAsState()
     val listaInspectores by viewModel.listaInspectores.collectAsState()
+    val listaDibujantes by viewModel.listaDibujantes.collectAsState()
     val estadoDatosDemo by viewModel.estadoDatosDemo.collectAsState()
 
     PanelContent(
@@ -98,8 +103,11 @@ fun PanelScreen(
         inspectorFiltro = inspectorFiltro,
         filtroPorVencer = filtroPorVencer,
         listaInspectores = listaInspectores,
+        listaDibujantes = listaDibujantes,
         onSeleccionarInspector = viewModel::seleccionarInspectorFiltro,
         onToggleFiltroPorVencer = viewModel::toggleFiltroPorVencer,
+        onAsignarDibujante = viewModel::asignarDibujante,
+        onCerrarOrden = viewModel::cerrarOrden,
         onPerfilClick = onPerfilClick,
         onImportarClick = onImportarClick,
         onReintentar = viewModel::reintentar,
@@ -121,8 +129,11 @@ fun PanelContent(
     inspectorFiltro: String?,
     filtroPorVencer: Boolean,
     listaInspectores: List<Pair<String, String>>,
+    listaDibujantes: List<Pair<String, String>>,
     onSeleccionarInspector: (String?) -> Unit,
     onToggleFiltroPorVencer: () -> Unit,
+    onAsignarDibujante: (Trabajo, String) -> Unit,
+    onCerrarOrden: (Trabajo) -> Unit,
     onPerfilClick: () -> Unit,
     onReintentar: () -> Unit,
     modifier: Modifier = Modifier,
@@ -214,7 +225,7 @@ fun PanelContent(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // Dropdown Inspectores
-                    var dropdownExpanded by remember { mutableStateOf(false) }
+                    var dropdownExpanded by remember { mutableStateOf(value = false) }
                     val nombreFiltroActual = if (inspectorFiltro == null) {
                         "Todos los inspectores"
                     } else {
@@ -273,9 +284,7 @@ fun PanelContent(
                     )
                 }
 
-                if (onCargarDatosDemo != null) {
-                    BotonDatosDemo(estado = estadoDatosDemo, onClick = onCargarDatosDemo)
-                }
+                onCargarDatosDemo?.let { BotonDatosDemo(estado = estadoDatosDemo, onClick = it) }
             }
 
             // Lista de tarjetas del panel
@@ -324,7 +333,11 @@ fun PanelContent(
                                 items = uiState.data,
                                 key = { it.trabajo.id }
                             ) { item ->
-                                CardTrabajoPanel(item = item)
+                                CardTrabajoPanel(
+                                    item = item,
+                                    listaDibujantes = listaDibujantes,
+                                    onAsignarDibujante = { dibujanteId -> onAsignarDibujante(item.trabajo, dibujanteId) }
+                                ) { onCerrarOrden(item.trabajo) }
                             }
                         }
                     }
@@ -396,9 +409,15 @@ private fun ContadorCard(
 }
 
 @Composable
-private fun CardTrabajoPanel(item: ItemTrabajoPanel) {
+private fun CardTrabajoPanel(
+    item: ItemTrabajoPanel,
+    listaDibujantes: List<Pair<String, String>>,
+    onAsignarDibujante: (String) -> Unit,
+    onCerrarOrden: () -> Unit
+) {
     val trabajo = item.trabajo
     val resultado = item.resultado
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -428,8 +447,15 @@ private fun CardTrabajoPanel(item: ItemTrabajoPanel) {
                     )
                 } else if (resultado != null) {
                     val colorRes = if (resultado.veredicto == Veredicto.APROBADO) StatusEnPlazoGreen else StatusVencidoRed
+                    val textoEstado = when (trabajo.estado) {
+                        EstadoTrabajo.REVISADO_INSPECTOR -> "REVISADO (INSP)"
+                        EstadoTrabajo.ASIGNADO_DIBUJANTE -> "EN DIBUJO"
+                        EstadoTrabajo.REVISADO_DIBUJANTE -> "REVISADO (DIBU)"
+                        EstadoTrabajo.COMPLETADO -> "CERRADO"
+                        else -> "DESCONOCIDO"
+                    }
                     Text(
-                        text = "COMPLETADO · ${resultado.veredicto.name}",
+                        text = "$textoEstado · ${resultado.veredicto.name}",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = colorRes
@@ -467,6 +493,78 @@ private fun CardTrabajoPanel(item: ItemTrabajoPanel) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+
+            val isRevisadoInspector = trabajo.estado == EstadoTrabajo.REVISADO_INSPECTOR
+            val isRevisadoDibujante = trabajo.estado == EstadoTrabajo.REVISADO_DIBUJANTE
+            val isCompletadoConArchivo = (trabajo.estado == EstadoTrabajo.COMPLETADO) && (trabajo.archivoCadUrl != null)
+
+            if (isRevisadoInspector || isRevisadoDibujante || isCompletadoConArchivo) {
+                Spacer(modifier = Modifier.height(12.dp))
+                HorizontalDivider()
+                Spacer(modifier = Modifier.height(8.dp))
+                
+                if (isRevisadoInspector) {
+                    var menuExpandido by remember { mutableStateOf(false) }
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = { menuExpandido = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Asignar a Dibujante")
+                        }
+                        DropdownMenu(
+                            expanded = menuExpandido,
+                            onDismissRequest = { menuExpandido = false }
+                        ) {
+                            if (listaDibujantes.isEmpty()) {
+                                DropdownMenuItem(
+                                    text = { Text("No hay dibujantes") },
+                                    onClick = { menuExpandido = false }
+                                )
+                            } else {
+                                listaDibujantes.forEach { dibujante ->
+                                    DropdownMenuItem(
+                                        text = { Text(dibujante.second) },
+                                        onClick = {
+                                            menuExpandido = false
+                                            onAsignarDibujante(dibujante.first)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else if (isRevisadoDibujante) {
+                    trabajo.archivoCadUrl?.let { url ->
+                        OutlinedButton(
+                            onClick = { abrirArchivoAdjunto(context, url) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.AttachFile, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
+                            Text("Ver Archivo Adjunto")
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+                    Button(
+                        onClick = onCerrarOrden,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Cerrar Orden")
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = {
+                            trabajo.archivoCadUrl?.let { url ->
+                                abrirArchivoAdjunto(context, url)
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.AttachFile, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
+                        Text("Ver Archivo Adjunto")
+                    }
+                }
+            }
         }
     }
 }
@@ -487,8 +585,11 @@ fun PanelScreenDatosDemoPreview() {
             inspectorFiltro = null,
             filtroPorVencer = false,
             listaInspectores = emptyList(),
+            listaDibujantes = emptyList(),
             onSeleccionarInspector = {},
             onToggleFiltroPorVencer = {},
+            onAsignarDibujante = { _, _ -> },
+            onCerrarOrden = { _ -> },
             onPerfilClick = {},
             onReintentar = {},
             estadoDatosDemo = EstadoDatosDemo.Listo("Listo: 6 trabajos y 1 resultado de historial para Juan Pérez."),
@@ -511,8 +612,11 @@ fun PanelScreenLoadingPreview() {
             inspectorFiltro = null,
             filtroPorVencer = false,
             listaInspectores = emptyList(),
+            listaDibujantes = emptyList(),
             onSeleccionarInspector = {},
             onToggleFiltroPorVencer = {},
+            onAsignarDibujante = { _, _ -> },
+            onCerrarOrden = { _ -> },
             onPerfilClick = {},
             onReintentar = {}
         )
@@ -533,8 +637,11 @@ fun PanelScreenEmptyPreview() {
             inspectorFiltro = null,
             filtroPorVencer = false,
             listaInspectores = emptyList(),
+            listaDibujantes = emptyList(),
             onSeleccionarInspector = {},
             onToggleFiltroPorVencer = {},
+            onAsignarDibujante = { _, _ -> },
+            onCerrarOrden = { _ -> },
             onPerfilClick = {},
             onReintentar = {}
         )
@@ -613,8 +720,11 @@ fun PanelScreenContentPreview() {
             inspectorFiltro = null,
             filtroPorVencer = false,
             listaInspectores = listOf("insp1" to "Juan Pérez"),
+            listaDibujantes = emptyList(),
             onSeleccionarInspector = {},
             onToggleFiltroPorVencer = {},
+            onAsignarDibujante = { _, _ -> },
+            onCerrarOrden = { _ -> },
             onPerfilClick = {},
             onReintentar = {}
         )
@@ -660,8 +770,11 @@ fun PanelScreenContentOfflinePreview() {
             inspectorFiltro = null,
             filtroPorVencer = false,
             listaInspectores = listOf("insp1" to "Juan Pérez"),
+            listaDibujantes = emptyList(),
             onSeleccionarInspector = {},
             onToggleFiltroPorVencer = {},
+            onAsignarDibujante = { _, _ -> },
+            onCerrarOrden = { _ -> },
             onPerfilClick = {},
             onReintentar = {}
         )
@@ -682,10 +795,31 @@ fun PanelScreenErrorPreview() {
             inspectorFiltro = null,
             filtroPorVencer = false,
             listaInspectores = emptyList(),
+            listaDibujantes = emptyList(),
             onSeleccionarInspector = {},
             onToggleFiltroPorVencer = {},
+            onAsignarDibujante = { _, _ -> },
+            onCerrarOrden = { _ -> },
             onPerfilClick = {},
             onReintentar = {}
         )
+    }
+}
+
+private fun abrirArchivoAdjunto(context: android.content.Context, url: String) {
+    try {
+        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+            setDataAndType(url.toUri(), "application/pdf")
+            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+    } catch (_: Exception) {
+        try {
+            val browserIntent = android.content.Intent(android.content.Intent.ACTION_VIEW, url.toUri())
+            context.startActivity(browserIntent)
+        } catch (_: Exception) {
+            android.widget.Toast.makeText(context, "No hay aplicación para abrir este archivo", android.widget.Toast.LENGTH_SHORT).show()
+        }
     }
 }

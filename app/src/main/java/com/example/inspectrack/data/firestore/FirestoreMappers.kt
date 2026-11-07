@@ -44,8 +44,10 @@ internal fun Trabajo.aMapaFirestore(): Map<String, Any?> = mapOf(
     "vencimiento" to Timestamp(vencimiento),
     "estado" to estado.name,
     "inspectorId" to inspectorId,
+    "dibujanteId" to dibujanteId,
     "latitud" to latitud,
-    "longitud" to longitud
+    "longitud" to longitud,
+    "archivoCadUrl" to archivoCadUrl
 )
 
 /** Devuelve null (y lo registra en el log) si el documento no existe o le faltan campos obligatorios. */
@@ -69,8 +71,10 @@ internal fun DocumentSnapshot.aTrabajo(): Trabajo? {
             estado = getString("estado")?.let { v -> EstadoTrabajo.entries.find { it.name == v } }
                 ?: return invalido("estado"),
             inspectorId = getString("inspectorId"),
+            dibujanteId = getString("dibujanteId"),
             latitud = getDouble("latitud"),
-            longitud = getDouble("longitud")
+            longitud = getDouble("longitud"),
+            archivoCadUrl = getString("archivoCadUrl")
         )
     } catch (e: RuntimeException) {
         // Por ejemplo, un campo cargado a mano con el tipo equivocado (texto en vez de fecha).

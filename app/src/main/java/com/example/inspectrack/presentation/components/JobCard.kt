@@ -46,7 +46,7 @@ fun JobCard(
     ahora: Instant = Instant.now(),
     onClick: () -> Unit
 ) {
-    val completado = trabajo.estado == EstadoTrabajo.COMPLETADO
+    val completado = trabajo.estado != EstadoTrabajo.PENDIENTE
     val urgenciaCalculada = trabajo.urgencia(ahora)
     // Pendiente: la barra marca la urgencia. Completado: el veredicto (gris si todavía no se leyó).
     val colorBarra = if (completado) {
@@ -159,6 +159,7 @@ fun JobCardVencidoPreview() {
         vencimiento = Instant.now().minusSeconds(86400),
         estado = EstadoTrabajo.PENDIENTE,
         inspectorId = "insp1",
+        dibujanteId = null,
         latitud = -34.6245,
         longitud = -58.4521
     )
@@ -186,6 +187,7 @@ fun JobCardConResultadoPreview() {
         vencimiento = Instant.now().plusSeconds(18000),
         estado = EstadoTrabajo.COMPLETADO,
         inspectorId = "insp1",
+        dibujanteId = null,
         latitud = null,
         longitud = null
     )
@@ -222,6 +224,7 @@ fun JobCardCompletadoRechazadoSincronizadoPreview() {
         vencimiento = Instant.now().minusSeconds(86400 * 10),
         estado = EstadoTrabajo.COMPLETADO,
         inspectorId = "insp1",
+        dibujanteId = null,
         latitud = null,
         longitud = null
     )
