@@ -15,7 +15,7 @@ class FakeResultadoRepository(
     private val trabajoRepository: TrabajoRepository? = null
 ) : ResultadoRepository {
 
-    private val resultadosIniciales = DatosDemo.resultados(ahora = Instant.now(), inspectorId = "insp1")
+    private val resultadosIniciales = DatosDemo.resultados(ahora = Instant.now(), inspectorId = "insp1", inspectorNombre = "Juan Pérez")
 
     private val resultadosFlow = MutableStateFlow(resultadosIniciales)
 

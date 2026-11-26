@@ -27,11 +27,19 @@ service firebase.storage {
              && firestore.get(/databases/(default)/documents/trabajos/$(trabajoId)).data.inspectorId == request.auth.uid;
     }
 
+    // Dibujante al que el supervisor derivó el trabajo {trabajoId}.
+    function esDibujanteDe(trabajoId) {
+      return autenticado()
+             && perfil().rol == 'DIBUJANTE'
+             && firestore.get(/databases/(default)/documents/trabajos/$(trabajoId)).data.dibujanteId == request.auth.uid;
+    }
+
     // ---------- Fotos de resultados ----------
     match /resultados/{trabajoId}/{archivo} {
       // El supervisor ve todas. El inspector, las de sus trabajos
       // (la app necesita este permiso para pedir la URL de descarga después de subir).
-      allow read: if esSupervisor() || esInspectorDe(trabajoId);
+      // El dibujante, solo lectura de las fotos de los trabajos derivados a él.
+      allow read: if esSupervisor() || esInspectorDe(trabajoId) || esDibujanteDe(trabajoId);
 
       // Solo el inspector asignado sube fotos de su trabajo: JPEG de hasta 400 KB.
       allow create, update: if esInspectorDe(trabajoId)

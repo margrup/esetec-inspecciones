@@ -13,6 +13,7 @@ import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Source
 import kotlinx.coroutines.CancellationException
@@ -47,17 +48,26 @@ class FirebaseAuthRepository(
     private val _usuarioActual = MutableStateFlow<Usuario?>(null)
     override val usuarioActual: Flow<Usuario?> = _usuarioActual.asStateFlow()
 
-    override fun observarInspectores(): Flow<List<Usuario>> = callbackFlow {
-        val registro = firestore.collection(COLECCION_USUARIOS)
-            .whereEqualTo(CAMPO_ROL, Rol.INSPECTOR.name)
+    override fun observarInspectores(): Flow<List<Usuario>> =
+        observarUsuarios(firestore.collection(COLECCION_USUARIOS).whereEqualTo(CAMPO_ROL, Rol.INSPECTOR.name))
+
+    override fun observarDibujantes(zona: Zona): Flow<List<Usuario>> =
+        observarUsuarios(
+            firestore.collection(COLECCION_USUARIOS)
+                .whereEqualTo(CAMPO_ROL, Rol.DIBUJANTE.name)
+                .whereEqualTo(CAMPO_ZONA, zona.name)
+        )
+
+    private fun observarUsuarios(consulta: Query): Flow<List<Usuario>> = callbackFlow {
+        val registro = consulta
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    Log.e(TAG, "Error al escuchar inspectores", error)
+                    Log.e(TAG, "Error al escuchar usuarios", error)
                     trySend(emptyList())
                     close()
                     return@addSnapshotListener
                 }
-                val inspectores = snapshot?.documents?.mapNotNull { doc ->
+                val usuarios = snapshot?.documents?.mapNotNull { doc ->
                     val uid = doc.id
                     val nombre = doc.getString(CAMPO_NOMBRE) ?: return@mapNotNull null
                     val rolStr = doc.getString(CAMPO_ROL) ?: return@mapNotNull null
@@ -66,7 +76,7 @@ class FirebaseAuthRepository(
                     val zona = Zona.entries.find { it.name == zonaStr } ?: return@mapNotNull null
                     Usuario(id = uid, nombre = nombre, rol = rol, zona = zona)
                 }.orEmpty()
-                trySend(inspectores)
+                trySend(usuarios)
             }
         awaitClose { registro.remove() }
     }

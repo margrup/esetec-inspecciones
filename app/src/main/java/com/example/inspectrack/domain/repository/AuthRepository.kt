@@ -1,6 +1,7 @@
 package com.example.inspectrack.domain.repository
 
 import com.example.inspectrack.domain.model.Usuario
+import com.example.inspectrack.domain.model.Zona
 import kotlinx.coroutines.flow.Flow
 
 interface AuthRepository {
@@ -8,6 +9,9 @@ interface AuthRepository {
 
     /** Observa la lista de usuarios con rol de inspector registrados en la app/base de datos. */
     fun observarInspectores(): Flow<List<Usuario>>
+
+    /** Usuarios con rol DIBUJANTE de la [zona] (el supervisor deriva solo a los de su zona). */
+    fun observarDibujantes(zona: Zona): Flow<List<Usuario>>
 
     suspend fun iniciarSesion(email: String, clave: String): Result<Usuario>
 

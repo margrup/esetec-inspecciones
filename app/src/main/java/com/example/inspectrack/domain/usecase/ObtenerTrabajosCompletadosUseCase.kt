@@ -1,6 +1,6 @@
 package com.example.inspectrack.domain.usecase
 
-import com.example.inspectrack.domain.model.EstadoTrabajo
+import com.example.inspectrack.domain.model.inspeccionCompletada
 import com.example.inspectrack.domain.model.Resultado
 import com.example.inspectrack.domain.model.Trabajo
 import com.example.inspectrack.domain.repository.ResultadoRepository
@@ -30,7 +30,7 @@ class ObtenerTrabajosCompletadosUseCase(
     @OptIn(ExperimentalCoroutinesApi::class)
     operator fun invoke(inspectorId: String): Flow<List<TrabajoCompletado>> =
         trabajoRepository.observarDelInspector(inspectorId)
-            .map { trabajos -> trabajos.filter { it.estado == EstadoTrabajo.COMPLETADO } }
+            .map { trabajos -> trabajos.filter { it.estado.inspeccionCompletada } }
             .flatMapLatest { completados ->
                 if (completados.isEmpty()) {
                     flowOf(emptyList())

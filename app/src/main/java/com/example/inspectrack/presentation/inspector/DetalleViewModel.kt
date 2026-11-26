@@ -2,7 +2,7 @@ package com.example.inspectrack.presentation.inspector
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.inspectrack.domain.model.EstadoTrabajo
+import com.example.inspectrack.domain.model.inspeccionCompletada
 import com.example.inspectrack.domain.model.Resultado
 import com.example.inspectrack.domain.model.Trabajo
 import com.example.inspectrack.domain.repository.ConectividadRepository
@@ -67,7 +67,7 @@ class DetalleViewModel(
                 resultadoAnterior = verHistorialUseCase(trabajo)
             )
 
-            if (trabajo.estado == EstadoTrabajo.COMPLETADO) {
+            if (trabajo.estado.inspeccionCompletada) {
                 // Se sigue escuchando: cuando terminan de subir las fotos, el chip pasa solo de
                 // "Pendiente de sincronizar" a "Sincronizado".
                 resultadoRepository.observarPorTrabajo(trabajo.id).collect { resultado ->

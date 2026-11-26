@@ -1,5 +1,6 @@
 package com.example.inspectrack.presentation.supervisor
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,25 +20,32 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,7 +53,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.inspectrack.domain.model.EstadoTrabajo
@@ -53,6 +64,7 @@ import com.example.inspectrack.domain.model.Resultado
 import com.example.inspectrack.domain.model.SyncEstado
 import com.example.inspectrack.domain.model.Trabajo
 import com.example.inspectrack.domain.model.Urgencia
+import com.example.inspectrack.domain.model.Usuario
 import com.example.inspectrack.domain.model.Veredicto
 import com.example.inspectrack.presentation.UiState
 import com.example.inspectrack.presentation.components.ConnectivityBanner
@@ -87,6 +99,8 @@ fun PanelScreen(
     val filtroPorVencer by viewModel.filtroPorVencer.collectAsState()
     val listaInspectores by viewModel.listaInspectores.collectAsState()
     val estadoDatosDemo by viewModel.estadoDatosDemo.collectAsState()
+    val listaDibujantes by viewModel.listaDibujantes.collectAsState()
+    val mensaje by viewModel.mensaje.collectAsState()
 
     PanelContent(
         uiState = uiState,
@@ -105,6 +119,12 @@ fun PanelScreen(
         onReintentar = viewModel::reintentar,
         estadoDatosDemo = estadoDatosDemo,
         onCargarDatosDemo = if (viewModel.datosDemoDisponible) viewModel::cargarDatosDemo else null,
+        listaDibujantes = listaDibujantes,
+        onDerivarADibujo = viewModel::derivarADibujo,
+        onCambiarDibujante = viewModel::cambiarDibujante,
+        onCancelarDerivacion = viewModel::cancelarDerivacion,
+        mensaje = mensaje,
+        onMensajeMostrado = viewModel::mensajeMostrado,
         modifier = modifier
     )
 }
@@ -129,10 +149,26 @@ fun PanelContent(
     onImportarClick: () -> Unit = {},
     estadoDatosDemo: EstadoDatosDemo = EstadoDatosDemo.Inactivo,
     /** null = no se muestra el botón de datos de demo. */
-    onCargarDatosDemo: (() -> Unit)? = null
+    onCargarDatosDemo: (() -> Unit)? = null,
+    listaDibujantes: List<Usuario> = emptyList(),
+    onDerivarADibujo: (trabajoId: String, dibujante: Usuario) -> Unit = { _, _ -> },
+    onCambiarDibujante: (trabajoId: String, dibujante: Usuario) -> Unit = { _, _ -> },
+    onCancelarDerivacion: (trabajoId: String) -> Unit = {},
+    /** Error de la última derivación, se muestra en un Snackbar. */
+    mensaje: String? = null,
+    onMensajeMostrado: () -> Unit = {}
 ) {
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(mensaje) {
+        if (mensaje != null) {
+            snackbarHostState.showSnackbar(mensaje)
+            onMensajeMostrado()
+        }
+    }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
@@ -324,7 +360,13 @@ fun PanelContent(
                                 items = uiState.data,
                                 key = { it.trabajo.id }
                             ) { item ->
-                                CardTrabajoPanel(item = item)
+                                CardTrabajoPanel(
+                                    item = item,
+                                    listaDibujantes = listaDibujantes,
+                                    onDerivarADibujo = { dibujante -> onDerivarADibujo(item.trabajo.id, dibujante) },
+                                    onCambiarDibujante = { dibujante -> onCambiarDibujante(item.trabajo.id, dibujante) },
+                                    onCancelarDerivacion = { onCancelarDerivacion(item.trabajo.id) }
+                                )
                             }
                         }
                     }
@@ -396,7 +438,13 @@ private fun ContadorCard(
 }
 
 @Composable
-private fun CardTrabajoPanel(item: ItemTrabajoPanel) {
+private fun CardTrabajoPanel(
+    item: ItemTrabajoPanel,
+    listaDibujantes: List<Usuario> = emptyList(),
+    onDerivarADibujo: (Usuario) -> Unit = {},
+    onCambiarDibujante: (Usuario) -> Unit = {},
+    onCancelarDerivacion: () -> Unit = {}
+) {
     val trabajo = item.trabajo
     val resultado = item.resultado
 
@@ -415,26 +463,11 @@ private fun CardTrabajoPanel(item: ItemTrabajoPanel) {
                 Text(
                     text = trabajo.direccion,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
                 )
-
-                // Badge Estado Trabajos
-                if (trabajo.estado == EstadoTrabajo.PENDIENTE) {
-                    Text(
-                        text = "PENDIENTE",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = StatusVenceProntoAmber
-                    )
-                } else if (resultado != null) {
-                    val colorRes = if (resultado.veredicto == Veredicto.APROBADO) StatusEnPlazoGreen else StatusVencidoRed
-                    Text(
-                        text = "COMPLETADO · ${resultado.veredicto.name}",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = colorRes
-                    )
-                }
+                Spacer(modifier = Modifier.width(8.dp))
+                EstadoTrabajoBadge(trabajo = trabajo, resultado = resultado)
             }
 
             Spacer(modifier = Modifier.height(4.dp))
@@ -467,9 +500,256 @@ private fun CardTrabajoPanel(item: ItemTrabajoPanel) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+
+            // ---------- Dibujo ----------
+            when (trabajo.estado) {
+                EstadoTrabajo.COMPLETADO -> {
+                    // Solo las inspecciones aprobadas se pueden derivar a dibujo.
+                    if (resultado?.veredicto == Veredicto.APROBADO) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        SelectorDibujante(
+                            texto = "Derivar a dibujo",
+                            trabajo = trabajo,
+                            dibujantes = listaDibujantes,
+                            onConfirmado = onDerivarADibujo
+                        )
+                    }
+                }
+
+                EstadoTrabajo.EN_DIBUJO -> {
+                    trabajo.fechaDerivacion?.let { fecha ->
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Derivado el ${formatearFechaPanel(fecha)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    // Si el supervisor se equivocó: pasarlo a otro dibujante o deshacer la derivación.
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SelectorDibujante(
+                            texto = "Cambiar dibujante",
+                            trabajo = trabajo,
+                            dibujantes = listaDibujantes.filter { it.id != trabajo.dibujanteId },
+                            onConfirmado = onCambiarDibujante,
+                            modifier = Modifier.weight(1f)
+                        )
+                        BotonCancelarDerivacion(
+                            trabajo = trabajo,
+                            onConfirmado = onCancelarDerivacion,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                EstadoTrabajo.DIBUJO_ENTREGADO -> {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    HorizontalDivider()
+                    Spacer(modifier = Modifier.height(8.dp))
+                    EntregaDibujo(trabajo = trabajo)
+                }
+
+                EstadoTrabajo.PENDIENTE -> Unit
+            }
         }
     }
 }
+
+/** "Pendiente", "Completado · Aprobado", "En dibujo · Carlos Ruiz" o "Dibujo entregado". */
+@Composable
+private fun EstadoTrabajoBadge(trabajo: Trabajo, resultado: Resultado?) {
+    val (texto, color) = when (trabajo.estado) {
+        EstadoTrabajo.PENDIENTE -> "Pendiente" to StatusVenceProntoAmber
+        EstadoTrabajo.COMPLETADO -> {
+            val veredicto = when (resultado?.veredicto) {
+                Veredicto.APROBADO -> " · Aprobado"
+                Veredicto.RECHAZADO -> " · Rechazado"
+                null -> ""
+            }
+            val color = if (resultado?.veredicto == Veredicto.RECHAZADO) StatusVencidoRed else StatusEnPlazoGreen
+            "Completado$veredicto" to color
+        }
+        EstadoTrabajo.EN_DIBUJO ->
+            ("En dibujo" + (trabajo.dibujanteNombre?.let { " · $it" } ?: "")) to PrimaryBlue
+        EstadoTrabajo.DIBUJO_ENTREGADO -> "Dibujo entregado" to StatusEnPlazoGreen
+    }
+    Text(
+        text = texto,
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.Bold,
+        color = color
+    )
+}
+
+/**
+ * Botón con la lista de dibujantes. Elegir uno no deriva directo: primero pide confirmación
+ * ("¿Derivar el trabajo de … a …?") y recién con "Derivar" llama a [onConfirmado].
+ */
+@Composable
+private fun SelectorDibujante(
+    texto: String,
+    trabajo: Trabajo,
+    dibujantes: List<Usuario>,
+    onConfirmado: (Usuario) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var menuAbierto by remember { mutableStateOf(false) }
+    var elegido by remember { mutableStateOf<Usuario?>(null) }
+
+    Box(modifier = modifier) {
+        OutlinedButton(
+            onClick = { menuAbierto = true },
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+        ) {
+            Icon(imageVector = Icons.Default.Draw, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(texto)
+        }
+        DropdownMenu(expanded = menuAbierto, onDismissRequest = { menuAbierto = false }) {
+            if (dibujantes.isEmpty()) {
+                DropdownMenuItem(
+                    text = { Text("No hay dibujantes disponibles en tu zona") },
+                    onClick = { menuAbierto = false },
+                    enabled = false
+                )
+            }
+            dibujantes.forEach { dibujante ->
+                DropdownMenuItem(
+                    text = { Text(dibujante.nombre) },
+                    onClick = {
+                        menuAbierto = false
+                        elegido = dibujante
+                    }
+                )
+            }
+        }
+    }
+
+    elegido?.let { dibujante ->
+        ConfirmarDerivacionDialog(
+            trabajo = trabajo,
+            dibujante = dibujante,
+            onDerivar = {
+                elegido = null
+                onConfirmado(dibujante)
+            },
+            onCancelar = { elegido = null }
+        )
+    }
+}
+
+/** "¿Derivar el trabajo de {dirección} (PIT {pit}) a {dibujante}?" con "Cancelar" y "Derivar". */
+@Composable
+fun ConfirmarDerivacionDialog(
+    trabajo: Trabajo,
+    dibujante: Usuario,
+    onDerivar: () -> Unit,
+    onCancelar: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onCancelar,
+        title = { Text("Derivar a dibujo", fontWeight = FontWeight.Bold) },
+        text = { Text("¿Derivar el trabajo de ${trabajo.direccion} (PIT ${trabajo.nroPit}) a ${dibujante.nombre}?") },
+        confirmButton = {
+            TextButton(onClick = onDerivar, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+                Text("Derivar")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onCancelar, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+                Text("Cancelar")
+            }
+        }
+    )
+}
+
+/** Deshace la derivación (vuelve a COMPLETADO), con confirmación. */
+@Composable
+private fun BotonCancelarDerivacion(
+    trabajo: Trabajo,
+    onConfirmado: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var confirmando by remember { mutableStateOf(false) }
+
+    OutlinedButton(
+        onClick = { confirmando = true },
+        modifier = modifier.defaultMinSize(minHeight = 48.dp)
+    ) {
+        Text("Cancelar derivación", color = MaterialTheme.colorScheme.error)
+    }
+
+    if (confirmando) {
+        AlertDialog(
+            onDismissRequest = { confirmando = false },
+            title = { Text("Cancelar derivación", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "¿Cancelar la derivación de ${trabajo.direccion} (PIT ${trabajo.nroPit})? " +
+                        "El trabajo vuelve a Completado" +
+                        (trabajo.dibujanteNombre?.let { " y $it deja de verlo." } ?: ".")
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmando = false
+                        onConfirmado()
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Text("Cancelar derivación", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmando = false }, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+                    Text("Volver")
+                }
+            }
+        )
+    }
+}
+
+/** Link al CAD (se abre en el navegador), observación y fecha de entrega. */
+@Composable
+private fun EntregaDibujo(trabajo: Trabajo) {
+    val uriHandler = LocalUriHandler.current
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        trabajo.cadUrl?.let { url ->
+            Text(
+                text = url,
+                style = MaterialTheme.typography.bodyMedium.copy(textDecoration = TextDecoration.Underline),
+                color = PrimaryBlue,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { runCatching { uriHandler.openUri(url) } }
+                    .padding(vertical = 4.dp)
+            )
+        }
+        trabajo.observacionDibujo?.let { observacion ->
+            Text(
+                text = "Observación: $observacion",
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+        trabajo.fechaEntregaDibujo?.let { fecha ->
+            Text(
+                text = "Entregado el ${formatearFechaPanel(fecha)}" +
+                    (trabajo.dibujanteNombre?.let { " por $it" } ?: ""),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+private fun formatearFechaPanel(fecha: Instant): String =
+    DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm").withZone(ZoneId.systemDefault()).format(fecha)
 
 // PREVIEWS
 

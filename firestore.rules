@@ -26,6 +26,16 @@ service cloud.firestore {
       return tienePerfil() && perfil().rol == 'INSPECTOR';
     }
 
+    function esDibujante() {
+      return tienePerfil() && perfil().rol == 'DIBUJANTE';
+    }
+
+    // ¿El trabajo (sus datos) está derivado al dibujante que hace la petición? Si el trabajo no
+    // tiene dibujanteId, la comparación da error y la regla niega el acceso.
+    function derivadoAMi(datos) {
+      return datos.dibujanteId == request.auth.uid;
+    }
+
     // ¿El trabajo {trabajoId} está asignado al usuario que hace la petición?
     function trabajoAsignadoAMi(trabajoId) {
       return get(/databases/$(database)/documents/trabajos/$(trabajoId)).data.inspectorId == request.auth.uid;
@@ -53,27 +63,49 @@ service cloud.firestore {
       // Inspector: sus trabajos y, solo lectura, los de otros inspectores que sean PIT de origen de
       // alguno de los suyos. Las consultas tienen que filtrar por inspectorId == su uid o por
       // lectoresHistorial array-contains su uid; si no, Firestore las rechaza enteras.
+      // Dibujante: solo los trabajos derivados a él (la consulta tiene que filtrar por dibujanteId).
       allow read: if esSupervisor()
-                  || (esInspector() && inspectorPuedeLeerTrabajo(resource.data));
+                  || (esInspector() && inspectorPuedeLeerTrabajo(resource.data))
+                  || (esDibujante() && derivadoAMi(resource.data));
 
       allow create, delete: if esSupervisor();
 
+      // Supervisor: todo, incluida la derivación a dibujo (estado EN_DIBUJO, dibujanteId,
+      // dibujanteNombre y fechaDerivacion).
       // Inspector: al registrar un resultado la app marca el trabajo como COMPLETADO.
-      // Es lo único que puede cambiar, y solo en sus trabajos.
+      // Es lo único que puede cambiar, solo en sus trabajos y solo si estaban PENDIENTE: no puede
+      // tocar uno ya derivado a dibujo (EN_DIBUJO o DIBUJO_ENTREGADO).
+      // Dibujante: entrega el dibujo de un trabajo suyo que está EN_DIBUJO. Solo puede pasarlo a
+      // DIBUJO_ENTREGADO y completar el link (https://), la observación y la fecha de entrega.
       allow update: if esSupervisor()
                     || (esInspector()
                         && resource.data.inspectorId == request.auth.uid
+                        && resource.data.estado == 'PENDIENTE'
                         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado'])
-                        && request.resource.data.estado == 'COMPLETADO');
+                        && request.resource.data.estado == 'COMPLETADO')
+                    || (esDibujante()
+                        && derivadoAMi(resource.data)
+                        && resource.data.estado == 'EN_DIBUJO'
+                        && request.resource.data.estado == 'DIBUJO_ENTREGADO'
+                        && request.resource.data.diff(resource.data).affectedKeys()
+                             .hasOnly(['estado', 'cadUrl', 'observacionDibujo', 'fechaEntregaDibujo'])
+                        && request.resource.data.cadUrl is string
+                        && request.resource.data.cadUrl.matches('^https://\\S+$')
+                        && request.resource.data.fechaEntregaDibujo is timestamp
+                        && (request.resource.data.get('observacionDibujo', null) == null
+                            || request.resource.data.observacionDibujo is string));
     }
 
     // ---------- resultados ----------
     // Un documento por trabajo: resultados/{trabajoId}.
     match /resultados/{trabajoId} {
       // Inspector: el resultado de un trabajo que puede leer (suyo o PIT de origen de uno suyo).
+      // Dibujante: el resultado de los trabajos derivados a él (solo lectura).
       allow read: if esSupervisor()
                   || (esInspector()
-                      && inspectorPuedeLeerTrabajo(get(/databases/$(database)/documents/trabajos/$(trabajoId)).data));
+                      && inspectorPuedeLeerTrabajo(get(/databases/$(database)/documents/trabajos/$(trabajoId)).data))
+                  || (esDibujante()
+                      && derivadoAMi(get(/databases/$(database)/documents/trabajos/$(trabajoId)).data));
 
       // Inspector: solo el resultado de un trabajo suyo, firmado con su propio uid.
       allow create, update: if esSupervisor()
