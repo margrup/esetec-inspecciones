@@ -58,6 +58,11 @@ android {
         // Necesario para BuildConfig.DEBUG (botón "Cargar datos de demo" solo en debug).
         buildConfig = true
     }
+    testOptions {
+        // En los tests JVM, las llamadas a android.* (por ejemplo Log.e) devuelven valores por
+        // defecto en lugar de lanzar "Method ... not mocked".
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 dependencies {
@@ -87,6 +92,8 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.kotlinx.coroutines.play.services)
     testImplementation(libs.junit)
+    // Implementación de XmlPullParser para los tests JVM (en Android la provee el sistema).
+    testImplementation(libs.kxml2)
     testImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)

@@ -20,7 +20,8 @@ class RegistrarResultadoUseCase(
         veredicto: Veredicto?,
         observaciones: String,
         fotos: List<Foto> = emptyList(),
-        fecha: Instant = Instant.now()
+        fecha: Instant = Instant.now(),
+        inspectorNombre: String? = null
     ): Result<Resultado> {
         if (!puedeConfirmar(veredicto, observaciones)) {
             return Result.failure(
@@ -35,7 +36,8 @@ class RegistrarResultadoUseCase(
             observaciones = observaciones,
             fecha = fecha,
             sync = SyncEstado.PENDIENTE,
-            fotos = fotos
+            fotos = fotos,
+            inspectorNombre = inspectorNombre
         )
 
         resultadoRepository.registrar(resultado)

@@ -31,6 +31,15 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/trabajos/$(trabajoId)).data.inspectorId == request.auth.uid;
     }
 
+    // ¿El inspector puede leer este trabajo? Si es suyo, o si es el PIT de origen de alguno de sus
+    // trabajos: al asignarle un trabajo con pitOrigen, la app (supervisor) agrega su uid a
+    // "lectoresHistorial" del trabajo de origen. Las reglas no pueden buscar "mis trabajos cuyo
+    // pitOrigen sea este PIT", por eso el permiso queda guardado en el propio trabajo de origen.
+    function inspectorPuedeLeerTrabajo(datos) {
+      return datos.inspectorId == request.auth.uid
+          || request.auth.uid in datos.get('lectoresHistorial', []);
+    }
+
     // ---------- usuarios ----------
     // Cada usuario lee su propio perfil. El supervisor lee todos (para asignar trabajos y cargar la demo).
     // Nadie escribe desde la app: los perfiles se cargan desde la consola.
@@ -41,8 +50,11 @@ service cloud.firestore {
 
     // ---------- trabajos ----------
     match /trabajos/{trabajoId} {
-      // Supervisor e Inspector pueden consultar trabajos (permite ver el trabajo anterior de un PIT aunque sea de otro inspector).
-      allow read: if esSupervisor() || esInspector();
+      // Inspector: sus trabajos y, solo lectura, los de otros inspectores que sean PIT de origen de
+      // alguno de los suyos. Las consultas tienen que filtrar por inspectorId == su uid o por
+      // lectoresHistorial array-contains su uid; si no, Firestore las rechaza enteras.
+      allow read: if esSupervisor()
+                  || (esInspector() && inspectorPuedeLeerTrabajo(resource.data));
 
       allow create, delete: if esSupervisor();
 
@@ -58,8 +70,10 @@ service cloud.firestore {
     // ---------- resultados ----------
     // Un documento por trabajo: resultados/{trabajoId}.
     match /resultados/{trabajoId} {
-      // Supervisor e Inspector pueden consultar resultados (permite ver el historial previo de un PIT aunque lo haya hecho otro inspector).
-      allow read: if esSupervisor() || esInspector();
+      // Inspector: el resultado de un trabajo que puede leer (suyo o PIT de origen de uno suyo).
+      allow read: if esSupervisor()
+                  || (esInspector()
+                      && inspectorPuedeLeerTrabajo(get(/databases/$(database)/documents/trabajos/$(trabajoId)).data));
 
       // Inspector: solo el resultado de un trabajo suyo, firmado con su propio uid.
       allow create, update: if esSupervisor()

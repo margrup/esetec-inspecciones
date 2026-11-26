@@ -4,6 +4,7 @@ import android.util.Log
 import com.example.inspectrack.data.firestore.Firestore
 import com.example.inspectrack.data.firestore.aMapaFirestore
 import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Source
@@ -23,15 +24,36 @@ class CargadorDatosDemo(private val firestore: FirebaseFirestore) {
     private class InspectorDemo(val uid: String, val nombre: String)
 
     suspend fun cargar(): Result<String> = try {
-        val inspector = buscarInspectorDemo().getOrElse { return Result.failure(it) }
+        val inspectores = leerInspectores()
+        val inspector = elegirInspectorDemo(inspectores).getOrElse { return Result.failure(it) }
+        // La visita anterior del PIT 2600034871 la hizo inspector2 (si existe), para mostrar
+        // historial de otro inspector. Si no está cargado, queda el mismo inspector de demo.
+        val inspectorHistorial = buscarPorEmail(inspectores, EMAIL_INSPECTOR_HISTORIAL)
+            ?.takeIf { it.uid != inspector.uid }
+            ?: inspector
 
         val ahora = Instant.now()
-        val trabajos = DatosDemo.trabajos(ahora, inspector.uid, PREFIJO_ID)
-        val resultados = DatosDemo.resultados(ahora, inspector.uid, PREFIJO_ID)
+        val trabajos = DatosDemo.trabajos(
+            ahora, inspector.uid, PREFIJO_ID,
+            inspectorHistorialId = inspectorHistorial.uid
+        )
+        val resultados = DatosDemo.resultados(
+            ahora, inspector.uid, PREFIJO_ID,
+            inspectorHistorialId = inspectorHistorial.uid,
+            inspectorHistorialNombre = inspectorHistorial.nombre
+        )
+
+        // Igual que al asignar desde Importar: cada trabajo que es PIT de origen de otro lleva el uid
+        // del inspector de ese otro trabajo, para que las reglas le dejen leer el historial.
+        val lectoresPorPit = trabajos
+            .filter { it.pitOrigen != null && it.inspectorId != null }
+            .groupBy({ it.pitOrigen!! }, { it.inspectorId!! })
 
         val batch = firestore.batch()
         trabajos.forEach { trabajo ->
-            batch.set(firestore.collection(Firestore.TRABAJOS).document(trabajo.id), trabajo.aMapaFirestore())
+            val datos = trabajo.aMapaFirestore() +
+                (Firestore.CAMPO_LECTORES_HISTORIAL to lectoresPorPit[trabajo.nroPit].orEmpty().distinct())
+            batch.set(firestore.collection(Firestore.TRABAJOS).document(trabajo.id), datos)
         }
         resultados.forEach { resultado ->
             batch.set(
@@ -41,7 +63,12 @@ class CargadorDatosDemo(private val firestore: FirebaseFirestore) {
         }
         batch.commit().await()
 
-        Result.success("Listo: ${trabajos.size} trabajos y ${resultados.size} resultados de demo para ${inspector.nombre}.")
+        val detalleHistorial = if (inspectorHistorial.uid != inspector.uid) {
+            " Historial del PIT ${DatosDemo.PIT_CON_HISTORIAL} a cargo de ${inspectorHistorial.nombre}."
+        } else ""
+        Result.success(
+            "Listo: ${trabajos.size} trabajos y ${resultados.size} resultados de demo para ${inspector.nombre}.$detalleHistorial"
+        )
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -53,14 +80,7 @@ class CargadorDatosDemo(private val firestore: FirebaseFirestore) {
      * Busca en "usuarios" el inspector de demo. Los perfiles no tienen email obligatorio, así que
      * primero busca uno con email = inspector@demo.com y, si no hay, usa el único inspector que exista.
      */
-    private suspend fun buscarInspectorDemo(): Result<InspectorDemo> {
-        // Source.SERVER: sin conexión falla enseguida, en vez de usar una caché vacía o vieja.
-        val inspectores = firestore.collection(Firestore.USUARIOS)
-            .whereEqualTo(Firestore.CAMPO_ROL, "INSPECTOR")
-            .get(Source.SERVER)
-            .await()
-            .documents
-
+    private fun elegirInspectorDemo(inspectores: List<DocumentSnapshot>): Result<InspectorDemo> {
         val elegido = inspectores.firstOrNull {
             it.getString(Firestore.CAMPO_EMAIL).equals(EMAIL_INSPECTOR_DEMO, ignoreCase = true)
         } ?: inspectores.singleOrNull()
@@ -74,10 +94,23 @@ class CargadorDatosDemo(private val firestore: FirebaseFirestore) {
             }
             return Result.failure(IllegalStateException(mensaje))
         }
-        return Result.success(
-            InspectorDemo(uid = elegido.id, nombre = elegido.getString(Firestore.CAMPO_NOMBRE) ?: EMAIL_INSPECTOR_DEMO)
-        )
+        return Result.success(elegido.aInspectorDemo(EMAIL_INSPECTOR_DEMO))
     }
+
+    // Source.SERVER: sin conexión falla enseguida, en vez de usar una caché vacía o vieja.
+    private suspend fun leerInspectores(): List<DocumentSnapshot> =
+        firestore.collection(Firestore.USUARIOS)
+            .whereEqualTo(Firestore.CAMPO_ROL, "INSPECTOR")
+            .get(Source.SERVER)
+            .await()
+            .documents
+
+    private fun buscarPorEmail(inspectores: List<DocumentSnapshot>, email: String): InspectorDemo? =
+        inspectores.firstOrNull { it.getString(Firestore.CAMPO_EMAIL).equals(email, ignoreCase = true) }
+            ?.aInspectorDemo(email)
+
+    private fun DocumentSnapshot.aInspectorDemo(emailPorDefecto: String) =
+        InspectorDemo(uid = id, nombre = getString(Firestore.CAMPO_NOMBRE) ?: emailPorDefecto)
 
     private fun mensajeDeError(e: Exception): String = when {
         e is FirebaseNetworkException ||
@@ -90,6 +123,7 @@ class CargadorDatosDemo(private val firestore: FirebaseFirestore) {
 
     private companion object {
         const val EMAIL_INSPECTOR_DEMO = "inspector@demo.com"
+        const val EMAIL_INSPECTOR_HISTORIAL = "inspector2@demo.com"
         const val PREFIJO_ID = "demo-"
     }
 }

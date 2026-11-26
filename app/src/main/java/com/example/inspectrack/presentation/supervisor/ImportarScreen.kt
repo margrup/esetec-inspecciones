@@ -58,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.example.inspectrack.BuildConfig
 import com.example.inspectrack.domain.model.EstadoTrabajo
 import com.example.inspectrack.domain.model.SegenLeido
 import com.example.inspectrack.domain.model.Trabajo
@@ -70,6 +71,9 @@ import com.example.inspectrack.presentation.theme.StatusEnPlazoGreen
 import com.example.inspectrack.presentation.theme.StatusVenceProntoAmber
 import com.example.inspectrack.presentation.theme.StatusVenceProntoContainer
 import java.time.Instant
+
+/** .docx de ejemplo en src/main/assets que usa el botón "Usar SEGEN de ejemplo" (solo debug). */
+private const val ARCHIVO_SEGEN_EJEMPLO = "segen_ejemplo.docx"
 
 @Composable
 fun ImportarScreen(
@@ -106,8 +110,19 @@ fun ImportarScreen(
         campoTelefono = campoTelefono,
         onCampoTelefonoChange = { viewModel.campoTelefonoCompletado.value = it },
         onElegirArchivo = { docxLauncher.launch(arrayOf("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "*/*")) },
-        onSimularArchivoValido = { viewModel.procesarArchivo("dummy_bytes".toByteArray()) },
-        onSimularArchivoInvalido = { viewModel.procesarArchivo(byteArrayOf()) },
+        onUsarSegenEjemplo = if (BuildConfig.DEBUG) {
+            {
+                // Solo en debug: lee el .docx de ejemplo empaquetado en assets, sin pasar por el selector.
+                val bytes = runCatching {
+                    context.assets.open(ARCHIVO_SEGEN_EJEMPLO).use { it.readBytes() }
+                }.getOrDefault(byteArrayOf())
+                viewModel.procesarArchivo(bytes)
+            }
+        } else null,
+        // Solo en debug: fuerza la pantalla de archivo inválido.
+        onSimularArchivoInvalido = if (BuildConfig.DEBUG) {
+            { viewModel.procesarArchivo(byteArrayOf()) }
+        } else null,
         onSeleccionarInspector = viewModel::seleccionarInspector,
         onAsignarTrabajo = viewModel::asignarTrabajo,
         onImportarOtro = viewModel::importarOtro,
@@ -130,9 +145,9 @@ fun ImportarContent(
     campoTelefono: String,
     onCampoTelefonoChange: (String) -> Unit,
     onElegirArchivo: () -> Unit,
-    onSimularArchivoValido: () -> Unit,
-    onSimularArchivoInvalido: () -> Unit,
+    onSimularArchivoInvalido: (() -> Unit)?,
     onSeleccionarInspector: (String) -> Unit,
+    onUsarSegenEjemplo: (() -> Unit)? = null,
     onAsignarTrabajo: () -> Unit,
     onImportarOtro: () -> Unit,
     onCargarAMano: () -> Unit,
@@ -184,7 +199,7 @@ fun ImportarContent(
                     PasoImportacion.SELECCIONAR_ARCHIVO -> {
                         SeleccionarArchivoPaso(
                             onElegirArchivo = onElegirArchivo,
-                            onSimularArchivoValido = onSimularArchivoValido,
+                            onUsarSegenEjemplo = onUsarSegenEjemplo,
                             onSimularArchivoInvalido = onSimularArchivoInvalido
                         )
                     }
@@ -231,8 +246,8 @@ fun ImportarContent(
 @Composable
 private fun SeleccionarArchivoPaso(
     onElegirArchivo: () -> Unit,
-    onSimularArchivoValido: () -> Unit,
-    onSimularArchivoInvalido: () -> Unit
+    onUsarSegenEjemplo: (() -> Unit)?,
+    onSimularArchivoInvalido: (() -> Unit)?
 ) {
     Column(
         modifier = Modifier
@@ -281,24 +296,24 @@ private fun SeleccionarArchivoPaso(
             onClick = onElegirArchivo
         )
 
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        if (onUsarSegenEjemplo != null) {
+            Spacer(modifier = Modifier.height(12.dp))
             OutlinedButton(
-                onClick = onSimularArchivoValido,
+                onClick = onUsarSegenEjemplo,
                 modifier = Modifier
-                    .weight(1f)
+                    .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
             ) {
-                Text("Simular Válido")
+                Text("Usar SEGEN de ejemplo")
             }
+        }
+
+        if (onSimularArchivoInvalido != null) {
+            Spacer(modifier = Modifier.height(16.dp))
             OutlinedButton(
                 onClick = onSimularArchivoInvalido,
                 modifier = Modifier
-                    .weight(1f)
+                    .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
             ) {
                 Text("Simular Inválido")
@@ -703,7 +718,6 @@ fun ImportarScreenSeleccionarArchivoPreview() {
             campoTelefono = "",
             onCampoTelefonoChange = {},
             onElegirArchivo = {},
-            onSimularArchivoValido = {},
             onSimularArchivoInvalido = {},
             onSeleccionarInspector = {},
             onAsignarTrabajo = {},
@@ -729,7 +743,6 @@ fun ImportarScreenLeyendoPreview() {
             campoTelefono = "",
             onCampoTelefonoChange = {},
             onElegirArchivo = {},
-            onSimularArchivoValido = {},
             onSimularArchivoInvalido = {},
             onSeleccionarInspector = {},
             onAsignarTrabajo = {},
@@ -772,7 +785,6 @@ fun ImportarScreenRevisarDatosPreview() {
             campoTelefono = "",
             onCampoTelefonoChange = {},
             onElegirArchivo = {},
-            onSimularArchivoValido = {},
             onSimularArchivoInvalido = {},
             onSeleccionarInspector = {},
             onAsignarTrabajo = {},
@@ -818,7 +830,6 @@ fun ImportarScreenTrabajoAsignadoPreview() {
             campoTelefono = "",
             onCampoTelefonoChange = {},
             onElegirArchivo = {},
-            onSimularArchivoValido = {},
             onSimularArchivoInvalido = {},
             onSeleccionarInspector = {},
             onAsignarTrabajo = {},
@@ -844,7 +855,6 @@ fun ImportarScreenArchivoInvalidoPreview() {
             campoTelefono = "",
             onCampoTelefonoChange = {},
             onElegirArchivo = {},
-            onSimularArchivoValido = {},
             onSimularArchivoInvalido = {},
             onSeleccionarInspector = {},
             onAsignarTrabajo = {},

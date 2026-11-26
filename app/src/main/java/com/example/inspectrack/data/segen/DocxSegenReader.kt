@@ -1,11 +1,11 @@
 package com.example.inspectrack.data.segen
 
 import android.util.Log
-import android.util.Xml
 import com.example.inspectrack.domain.model.EstadoTrabajo
 import com.example.inspectrack.domain.model.SegenLeido
 import com.example.inspectrack.domain.segen.SegenReader
 import org.xmlpull.v1.XmlPullParser
+import org.xmlpull.v1.XmlPullParserFactory
 import java.io.ByteArrayInputStream
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -54,7 +54,8 @@ class DocxSegenReader : SegenReader {
     }
 
     private fun parsearDocumentXml(inputStream: java.io.InputStream, mapaOut: MutableMap<String, String>) {
-        val parser = Xml.newPullParser()
+        // XmlPullParserFactory existe en Android y, con kxml2 en los tests, también en la JVM.
+        val parser = XmlPullParserFactory.newInstance().newPullParser()
         parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
         parser.setInput(inputStream, "UTF-8")
 

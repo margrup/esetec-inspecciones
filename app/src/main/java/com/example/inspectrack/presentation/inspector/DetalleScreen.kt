@@ -426,6 +426,15 @@ fun DetalleContent(
                                             )
                                         }
 
+                                        resultadoAnterior.inspectorNombre?.let { nombre ->
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            Text(
+                                                text = "Realizada por: $nombre",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+
                                         Spacer(modifier = Modifier.height(4.dp))
 
                                         Text(

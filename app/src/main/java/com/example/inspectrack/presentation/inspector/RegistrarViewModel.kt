@@ -65,6 +65,7 @@ class RegistrarViewModel(
     private var rutaCamaraPendiente: String? = null
 
     private var inspectorIdActual: String = "insp1"
+    private var inspectorNombreActual: String? = null
 
     init {
         observarUsuarioYConectividad()
@@ -76,6 +77,7 @@ class RegistrarViewModel(
             .onEach { usuario ->
                 if (usuario != null) {
                     inspectorIdActual = usuario.id
+                    inspectorNombreActual = usuario.nombre
                 }
             }.launchIn(viewModelScope)
 
@@ -181,7 +183,8 @@ class RegistrarViewModel(
                 inspectorId = inspectorIdActual,
                 veredicto = ver,
                 observaciones = _observaciones.value,
-                fotos = _fotos.value
+                fotos = _fotos.value,
+                inspectorNombre = inspectorNombreActual
             )
             _isSubmitting.value = false
             if (res.isSuccess) {

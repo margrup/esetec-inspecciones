@@ -24,6 +24,12 @@ internal object Firestore {
     const val CAMPO_EMAIL = "email"
     const val CAMPO_NOMBRE = "nombre"
     const val CAMPO_FOTOS = "fotos"
+
+    /**
+     * En un trabajo: uids de inspectores que pueden leerlo (solo lectura) porque es el PIT de origen
+     * de un trabajo suyo. Lo escribe el supervisor al asignar; lo usan las reglas de lectura.
+     */
+    const val CAMPO_LECTORES_HISTORIAL = "lectoresHistorial"
 }
 
 // ---------- Trabajo ----------
@@ -91,6 +97,7 @@ internal fun DocumentSnapshot.aTrabajo(): Trabajo? {
 internal fun Resultado.aMapaFirestore(): Map<String, Any?> = mapOf(
     "trabajoId" to trabajoId,
     "inspectorId" to inspectorId,
+    "inspectorNombre" to inspectorNombre,
     "veredicto" to veredicto.name,
     "observaciones" to observaciones,
     "fecha" to Timestamp(fecha),
@@ -117,7 +124,8 @@ internal fun DocumentSnapshot.aResultado(): Resultado? {
             } else {
                 SyncEstado.SINCRONIZADO
             },
-            fotos = fotos
+            fotos = fotos,
+            inspectorNombre = getString("inspectorNombre")
         )
     } catch (e: RuntimeException) {
         Log.w(Firestore.TAG, "Resultado ${reference.path} con datos inválidos; se ignora", e)
