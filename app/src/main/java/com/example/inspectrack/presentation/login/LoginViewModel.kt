@@ -20,6 +20,18 @@ import kotlinx.coroutines.launch
  */
 const val MENSAJE_PRIMER_INGRESO_SIN_CONEXION = "Necesitás conexión la primera vez para descargar tus trabajos"
 
+/** Diálogo "¿Olvidaste tu contraseña?". */
+sealed interface EstadoRecuperacion {
+    /** Cerrado. */
+    data object Oculto : EstadoRecuperacion
+    /** Abierto, esperando el email. [error] = por qué no se pudo enviar (null si no hubo error). */
+    data class Editando(val error: String? = null) : EstadoRecuperacion
+    data object Enviando : EstadoRecuperacion
+    data class Enviado(val email: String) : EstadoRecuperacion
+}
+
+const val MENSAJE_RECUPERACION_SIN_CONEXION = "No hay conexión. Conectate a Internet para recuperar tu contraseña."
+
 class LoginViewModel(
     private val authRepository: AuthRepository,
     private val conectividadRepository: ConectividadRepository
@@ -108,6 +120,60 @@ class LoginViewModel(
                         mensaje = error.message ?: "Email o contraseña incorrectos",
                         tipo = ErrorTipo.GENERICO
                     )
+                }
+        }
+    }
+
+    // ---------- ¿Olvidaste tu contraseña? ----------
+
+    private val _recuperacion = MutableStateFlow<EstadoRecuperacion>(EstadoRecuperacion.Oculto)
+    val recuperacion: StateFlow<EstadoRecuperacion> = _recuperacion.asStateFlow()
+
+    private val _emailRecuperacion = MutableStateFlow("")
+    val emailRecuperacion: StateFlow<String> = _emailRecuperacion.asStateFlow()
+
+    /** Abre el diálogo con el email que ya estaba escrito en el Login. */
+    fun abrirRecuperacion() {
+        _emailRecuperacion.value = _emailInput.value.trim()
+        _recuperacion.value = EstadoRecuperacion.Editando()
+    }
+
+    fun actualizarEmailRecuperacion(texto: String) {
+        _emailRecuperacion.value = texto
+        if (_recuperacion.value is EstadoRecuperacion.Editando) {
+            _recuperacion.value = EstadoRecuperacion.Editando()
+        }
+    }
+
+    fun cerrarRecuperacion() {
+        _recuperacion.value = EstadoRecuperacion.Oculto
+    }
+
+    fun enviarRecuperacion() {
+        if (_recuperacion.value is EstadoRecuperacion.Enviando) return
+        val email = _emailRecuperacion.value.trim()
+
+        when {
+            email.isBlank() -> {
+                _recuperacion.value = EstadoRecuperacion.Editando("Escribí el email con el que entrás a la app.")
+                return
+            }
+            !FORMATO_EMAIL.matches(email) -> {
+                _recuperacion.value = EstadoRecuperacion.Editando("El email no es válido. Revisalo e intentá de nuevo.")
+                return
+            }
+            _sinConexion.value -> {
+                _recuperacion.value = EstadoRecuperacion.Editando(MENSAJE_RECUPERACION_SIN_CONEXION)
+                return
+            }
+        }
+
+        viewModelScope.launch {
+            _recuperacion.value = EstadoRecuperacion.Enviando
+            authRepository.enviarRecuperacionClave(email)
+                .onSuccess { _recuperacion.value = EstadoRecuperacion.Enviado(email) }
+                .onFailure {
+                    _recuperacion.value = EstadoRecuperacion.Editando(it.message ?: "No se pudo enviar el mail. Intentá de nuevo.")
                 }
         }
     }

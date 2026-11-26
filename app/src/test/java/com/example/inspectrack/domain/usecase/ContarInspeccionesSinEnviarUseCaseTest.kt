@@ -23,6 +23,7 @@ class ContarInspeccionesSinEnviarUseCaseTest {
         override fun observarDibujantes(zona: Zona): Flow<List<Usuario>> = flowOf(emptyList())
         override suspend fun iniciarSesion(email: String, clave: String): Result<Usuario> =
             Result.failure(UnsupportedOperationException())
+        override suspend fun enviarRecuperacionClave(email: String): Result<Unit> = Result.success(Unit)
         override suspend fun restaurarSesion(): Usuario? = null
         override suspend fun cerrarSesion() {}
     }

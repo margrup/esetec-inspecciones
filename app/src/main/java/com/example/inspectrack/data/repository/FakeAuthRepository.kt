@@ -56,6 +56,9 @@ class FakeAuthRepository : AuthRepository {
         }
     }
 
+    /** Sin Firebase no se manda ningún mail: se responde como si se hubiera enviado. */
+    override suspend fun enviarRecuperacionClave(email: String): Result<Unit> = Result.success(Unit)
+
     /** Los Fake viven en memoria: al abrir la app no hay sesión que recuperar. */
     override suspend fun restaurarSesion(): Usuario? = _usuarioActual.value
 

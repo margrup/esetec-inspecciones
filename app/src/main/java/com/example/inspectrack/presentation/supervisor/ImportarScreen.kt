@@ -35,6 +35,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -447,12 +448,20 @@ private fun RevisarDatosPaso(
 
             CampoItemRow(label = "Representante técnico", valor = segenLeido.representanteTecnico, leido = !segenLeido.camposNoLeidos.contains("representanteTecnico"))
             CampoItemRow(label = "Partido / CABA", valor = segenLeido.partido, leido = !segenLeido.camposNoLeidos.contains("partido"))
+        }
 
-            Spacer(modifier = Modifier.height(8.dp))
-
+        // Fijo abajo (no se va con el scroll): el selector "Asignar a" y, justo debajo, el botón.
+        HorizontalDivider()
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surface)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             Text(
-                text = "Asignar a inspector:",
-                style = MaterialTheme.typography.titleMedium,
+                text = "Asignar a",
+                style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold
             )
 
@@ -486,15 +495,7 @@ private fun RevisarDatosPaso(
                     }
                 }
             }
-        }
 
-        // Botón fijo en la parte inferior de la pantalla
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface)
-                .padding(16.dp)
-        ) {
             PrimaryBottomButton(
                 texto = "Asignar trabajo",
                 enabled = inspectorSeleccionado != null,
