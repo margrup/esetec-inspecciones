@@ -120,8 +120,9 @@ class ImportarViewModel(
             vencimiento = leido.vencimiento ?: Instant.now().plus(3, ChronoUnit.DAYS),
             estado = EstadoTrabajo.PENDIENTE,
             inspectorId = inspectorId,
-            latitud = leido.latitud ?: -34.5880,
-            longitud = leido.longitud ?: -58.4100
+            // Sin respaldo fijo: si la dirección no se pudo ubicar, el trabajo queda sin marcador en el mapa.
+            latitud = leido.latitud,
+            longitud = leido.longitud
         )
 
         viewModelScope.launch {
@@ -150,7 +151,10 @@ class ImportarViewModel(
             vencimiento = Instant.now().plus(2, ChronoUnit.DAYS),
             estado = EstadoTrabajo.PENDIENTE
         )
-        _segenLeido.value = dummyLeido
-        _step.value = PasoImportacion.REVISAR_DATOS
+        viewModelScope.launch {
+            _step.value = PasoImportacion.LEYENDO
+            _segenLeido.value = importarSegenUseCase.ubicar(dummyLeido)
+            _step.value = PasoImportacion.REVISAR_DATOS
+        }
     }
 }

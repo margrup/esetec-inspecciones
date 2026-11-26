@@ -4,6 +4,7 @@ import android.util.Log
 import com.example.inspectrack.data.firestore.Firestore
 import com.example.inspectrack.data.firestore.aMapaFirestore
 import com.example.inspectrack.data.firestore.camposDibujoFirestore
+import com.example.inspectrack.domain.geo.Geocodificador
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
@@ -21,7 +22,10 @@ import java.time.Instant
  * Los documentos usan ids fijos ("demo-1" … "demo-8"), así que apretar el botón de nuevo
  * los pisa con vencimientos recalculados en vez de duplicarlos.
  */
-class CargadorDatosDemo(private val firestore: FirebaseFirestore) {
+class CargadorDatosDemo(
+    private val firestore: FirebaseFirestore,
+    private val geocodificador: Geocodificador
+) {
 
     private class InspectorDemo(val uid: String, val nombre: String)
 
@@ -39,11 +43,23 @@ class CargadorDatosDemo(private val firestore: FirebaseFirestore) {
         val dibujante = buscarDibujanteDemo()
 
         val ahora = Instant.now()
-        val trabajos = DatosDemo.trabajos(
+        val trabajosConCoordenadasFijas = DatosDemo.trabajos(
             ahora, inspector.uid, PREFIJO_ID,
             inspectorHistorialId = inspectorHistorial.uid,
             dibujante = dibujante
         )
+        // La ubicación sale de la dirección real. Las coordenadas fijas de DatosDemo quedan solo
+        // como respaldo si el geocodificador no encuentra alguna (o no hay servicio).
+        var sinGeocodificar = 0
+        val trabajos = trabajosConCoordenadasFijas.map { trabajo ->
+            val coordenadas = geocodificador.geocodificar(trabajo.direccion, trabajo.partido)
+            if (coordenadas != null) {
+                trabajo.copy(latitud = coordenadas.latitud, longitud = coordenadas.longitud)
+            } else {
+                sinGeocodificar++
+                trabajo
+            }
+        }
         val resultados = DatosDemo.resultados(
             ahora, inspector.uid, PREFIJO_ID,
             inspectorHistorialId = inspectorHistorial.uid,
@@ -81,9 +97,12 @@ class CargadorDatosDemo(private val firestore: FirebaseFirestore) {
         } else {
             " No se encontró $EMAIL_DIBUJANTE_DEMO: los trabajos 7 y 8 quedan aprobados, sin derivar."
         }
+        val detalleUbicacion = if (sinGeocodificar > 0) {
+            " $sinGeocodificar dirección(es) no se pudieron ubicar: usan la ubicación de respaldo."
+        } else ""
         Result.success(
             "Listo: ${trabajos.size} trabajos y ${resultados.size} resultados de demo para ${inspector.nombre}." +
-                detalleHistorial + detalleDibujo
+                detalleHistorial + detalleDibujo + detalleUbicacion
         )
     } catch (e: CancellationException) {
         throw e

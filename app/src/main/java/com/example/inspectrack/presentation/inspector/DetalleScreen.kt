@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.example.inspectrack.domain.geo.armarConsultaGeocodificacion
 import com.example.inspectrack.domain.model.EstadoTrabajo
 import com.example.inspectrack.domain.model.inspeccionCompletada
 import com.example.inspectrack.domain.model.Resultado
@@ -303,7 +304,8 @@ fun DetalleContent(
                                                     context = context,
                                                     latitud = trabajo.latitud,
                                                     longitud = trabajo.longitud,
-                                                    direccion = trabajo.direccion
+                                                    direccion = trabajo.direccion,
+                                                    partido = trabajo.partido
                                                 )
                                             },
                                             modifier = Modifier
@@ -521,11 +523,12 @@ private val FORMATO_FECHA: DateTimeFormatter =
 
 private fun formatearFecha(fecha: Instant): String = FORMATO_FECHA.format(fecha)
 
-private fun abrirMapa(context: Context, latitud: Double?, longitud: Double?, direccion: String) {
+private fun abrirMapa(context: Context, latitud: Double?, longitud: Double?, direccion: String, partido: String?) {
     val uri = if (latitud != null && longitud != null) {
         "geo:$latitud,$longitud?q=$latitud,$longitud(${Uri.encode(direccion)})".toUri()
     } else {
-        "geo:0,0?q=${Uri.encode(direccion)}".toUri()
+        // Sin coordenadas: Maps busca la dirección en texto, con partido y provincia para que no sea ambigua.
+        "geo:0,0?q=${Uri.encode(armarConsultaGeocodificacion(direccion, partido))}".toUri()
     }
     val intent = Intent(Intent.ACTION_VIEW, uri)
     context.startActivity(intent)
