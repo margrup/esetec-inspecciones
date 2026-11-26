@@ -19,7 +19,16 @@ object DatosDemo {
     /** PIT del trabajo completado cuyo resultado rechazado aparece como historial del trabajo 2. */
     const val PIT_CON_HISTORIAL = "2600034871"
 
-    fun trabajos(ahora: Instant, inspectorId: String, prefijoId: String = ""): List<Trabajo> = listOf(
+    /**
+     * @param inspectorHistorialId inspector del trabajo 5 (la visita anterior del PIT con historial).
+     * Si es otro inspector, el trabajo 2 muestra un historial hecho por otra persona.
+     */
+    fun trabajos(
+        ahora: Instant,
+        inspectorId: String,
+        prefijoId: String = "",
+        inspectorHistorialId: String = inspectorId
+    ): List<Trabajo> = listOf(
         // 1. VENCIDO
         Trabajo(
             id = "${prefijoId}1",
@@ -116,7 +125,7 @@ object DatosDemo {
             representanteTecnico = "Tec. Fernández",
             vencimiento = ahora.minus(10, ChronoUnit.DAYS),
             estado = EstadoTrabajo.COMPLETADO,
-            inspectorId = inspectorId,
+            inspectorId = inspectorHistorialId,
             latitud = -34.6288,
             longitud = -58.4412
         ),
@@ -143,8 +152,14 @@ object DatosDemo {
     )
 
     /** Resultados de demo (incluye el rechazado del trabajo 5 e inspección aprobada de Carabobo 520). */
-    fun resultados(ahora: Instant, inspectorId: String, prefijoId: String = ""): List<Resultado> = listOf(
-        resultadoRechazado(ahora, inspectorId, prefijoId),
+    fun resultados(
+        ahora: Instant,
+        inspectorId: String,
+        prefijoId: String = "",
+        inspectorHistorialId: String = inspectorId,
+        inspectorHistorialNombre: String? = null
+    ): List<Resultado> = listOf(
+        resultadoRechazado(ahora, inspectorHistorialId, prefijoId, inspectorHistorialNombre),
         Resultado(
             trabajoId = "${prefijoId}6",
             inspectorId = inspectorId,
@@ -157,13 +172,19 @@ object DatosDemo {
     )
 
     /** Resultado rechazado del trabajo 5 (PIT 2600034871), que es el historial del trabajo 2. */
-    fun resultadoRechazado(ahora: Instant, inspectorId: String, prefijoId: String = ""): Resultado = Resultado(
+    fun resultadoRechazado(
+        ahora: Instant,
+        inspectorId: String,
+        prefijoId: String = "",
+        inspectorNombre: String? = null
+    ): Resultado = Resultado(
         trabajoId = "${prefijoId}5",
         inspectorId = inspectorId,
         veredicto = Veredicto.RECHAZADO,
         observaciones = "Falta tapa en caja de medidor y puesta a tierra sin certificar.",
         fecha = ahora.minus(10, ChronoUnit.DAYS),
         sync = SyncEstado.SINCRONIZADO,
-        fotos = emptyList()
+        fotos = emptyList(),
+        inspectorNombre = inspectorNombre
     )
 }

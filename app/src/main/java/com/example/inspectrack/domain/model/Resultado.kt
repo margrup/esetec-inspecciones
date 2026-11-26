@@ -9,5 +9,7 @@ data class Resultado(
     val observaciones: String,
     val fecha: Instant,
     val sync: SyncEstado,
-    val fotos: List<Foto>
+    val fotos: List<Foto>,
+    /** Nombre de quien hizo la inspección, guardado junto al resultado para mostrarlo en el historial. */
+    val inspectorNombre: String? = null
 )

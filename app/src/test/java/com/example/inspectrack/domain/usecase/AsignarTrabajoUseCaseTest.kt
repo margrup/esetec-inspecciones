@@ -22,6 +22,11 @@ class AsignarTrabajoUseCaseTest {
         override suspend fun guardar(trabajo: Trabajo) {
             trabajoGuardado = trabajo
         }
+
+        val lecturasHistorial = mutableListOf<Pair<String, String>>()
+        override suspend fun permitirLecturaHistorial(nroPitOrigen: String, inspectorId: String) {
+            lecturasHistorial += nroPitOrigen to inspectorId
+        }
     }
 
     @Test
@@ -29,28 +34,39 @@ class AsignarTrabajoUseCaseTest {
         val repo = FakeTrabajoRepository()
         val useCase = AsignarTrabajoUseCase(repo)
 
-        val trabajoSinAsignar = Trabajo(
-            id = "t1",
-            nroPit = "PIT-1",
-            pitOrigen = null,
-            servicio = "Svc",
-            tipoPedido = "Tipo",
-            direccion = "Dir",
-            entreCalles = null,
-            partido = null,
-            cliente = null,
-            nroCliente = null,
-            telefonos = emptyList(),
-            representanteTecnico = null,
-            vencimiento = Instant.now(),
-            estado = EstadoTrabajo.PENDIENTE,
-            inspectorId = null,
-            latitud = null,
-            longitud = null
-        )
-
         useCase(trabajoSinAsignar, "insp_nuevo")
 
         assertEquals("insp_nuevo", repo.trabajoGuardado?.inspectorId)
+        assertEquals(emptyList<Pair<String, String>>(), repo.lecturasHistorial)
     }
+
+    @Test
+    fun invoke_conPitOrigen_habilitaLecturaDelHistorialAlInspector() = runTest {
+        val repo = FakeTrabajoRepository()
+        val useCase = AsignarTrabajoUseCase(repo)
+
+        useCase(trabajoSinAsignar.copy(pitOrigen = "PIT-0"), "insp_nuevo")
+
+        assertEquals(listOf("PIT-0" to "insp_nuevo"), repo.lecturasHistorial)
+    }
+
+    private val trabajoSinAsignar = Trabajo(
+        id = "t1",
+        nroPit = "PIT-1",
+        pitOrigen = null,
+        servicio = "Svc",
+        tipoPedido = "Tipo",
+        direccion = "Dir",
+        entreCalles = null,
+        partido = null,
+        cliente = null,
+        nroCliente = null,
+        telefonos = emptyList(),
+        representanteTecnico = null,
+        vencimiento = Instant.now(),
+        estado = EstadoTrabajo.PENDIENTE,
+        inspectorId = null,
+        latitud = null,
+        longitud = null
+    )
 }

@@ -9,5 +9,11 @@ class AsignarTrabajoUseCase(
     suspend operator fun invoke(trabajo: Trabajo, inspectorId: String) {
         val trabajoActualizado = trabajo.copy(inspectorId = inspectorId)
         trabajoRepository.guardar(trabajoActualizado)
+
+        // Si es una reinspección, el inspector tiene que poder leer la inspección anterior del PIT
+        // de origen aunque la haya hecho otro inspector.
+        trabajo.pitOrigen?.let { pitOrigen ->
+            trabajoRepository.permitirLecturaHistorial(pitOrigen, inspectorId)
+        }
     }
 }
