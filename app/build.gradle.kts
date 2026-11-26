@@ -16,7 +16,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.example.inspectrack"
+        applicationId = "com.inspectrack.app"
         minSdk = 26
         targetSdk = 37
         versionCode = 1

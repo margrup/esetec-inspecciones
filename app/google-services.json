@@ -16,6 +16,31 @@
       "api_key": [
         {
           "current_key": "AIzaSyAkiF3LdLqcO-wEdvqadzsM5hUGFQBoumc"
+        },
+        {
+          "current_key": "AIzaSyBiv7Kgb8QkFZDg6k4AbN64Kny2ukutWFk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:924793160684:android:0d5fdedf973d33b3e3f6c9",
+        "android_client_info": {
+          "package_name": "com.inspectrack.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAkiF3LdLqcO-wEdvqadzsM5hUGFQBoumc"
+        },
+        {
+          "current_key": "AIzaSyBiv7Kgb8QkFZDg6k4AbN64Kny2ukutWFk"
         }
       ],
       "services": {
