@@ -19,15 +19,23 @@ object DatosDemo {
     /** PIT del trabajo completado cuyo resultado rechazado aparece como historial del trabajo 2. */
     const val PIT_CON_HISTORIAL = "2600034871"
 
+    /** Link de ejemplo para el dibujo ya entregado (un archivo público de prueba). */
+    const val CAD_URL_EJEMPLO = "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf"
+
+    /** Dibujante al que se derivan los trabajos 7 y 8. */
+    data class DibujanteDemo(val id: String, val nombre: String)
+
     /**
      * @param inspectorHistorialId inspector del trabajo 5 (la visita anterior del PIT con historial).
      * Si es otro inspector, el trabajo 2 muestra un historial hecho por otra persona.
+     * @param dibujante si hay, el trabajo 7 queda EN_DIBUJO y el 8 DIBUJO_ENTREGADO a su nombre.
      */
     fun trabajos(
         ahora: Instant,
         inspectorId: String,
         prefijoId: String = "",
-        inspectorHistorialId: String = inspectorId
+        inspectorHistorialId: String = inspectorId,
+        dibujante: DibujanteDemo? = null
     ): List<Trabajo> = listOf(
         // 1. VENCIDO
         Trabajo(
@@ -148,16 +156,66 @@ object DatosDemo {
             inspectorId = inspectorId,
             latitud = -34.6260,
             longitud = -58.4550
+        ),
+        // 7. Aprobado y derivado a dibujo (EN_DIBUJO). Sin dibujante de demo, queda COMPLETADO.
+        Trabajo(
+            id = "${prefijoId}7",
+            nroPit = "2600032200",
+            pitOrigen = null,
+            servicio = "Medidor Monofásico",
+            tipoPedido = "Conexión Nueva",
+            direccion = "Av. Directorio 2100",
+            entreCalles = "Lacarra y Mariano Acosta",
+            partido = "CABA",
+            cliente = "Lucía Fernández",
+            nroCliente = "CLI-22334",
+            telefonos = listOf("1155667788", "1144001122"),
+            representanteTecnico = "Ing. Sosa",
+            vencimiento = ahora.plus(2, ChronoUnit.DAYS),
+            estado = if (dibujante != null) EstadoTrabajo.EN_DIBUJO else EstadoTrabajo.COMPLETADO,
+            inspectorId = inspectorId,
+            latitud = -34.6352,
+            longitud = -58.4590,
+            dibujanteId = dibujante?.id,
+            dibujanteNombre = dibujante?.nombre,
+            fechaDerivacion = dibujante?.let { ahora.minus(1, ChronoUnit.DAYS) }
+        ),
+        // 8. Aprobado, derivado y con el dibujo ya entregado. Sin dibujante de demo, queda COMPLETADO.
+        Trabajo(
+            id = "${prefijoId}8",
+            nroPit = "2600031850",
+            pitOrigen = null,
+            servicio = "Tablero Trifásico",
+            tipoPedido = "Aumento de Potencia",
+            direccion = "Av. La Plata 850",
+            entreCalles = "Estados Unidos y Carlos Calvo",
+            partido = "CABA",
+            cliente = "Panadería La Espiga",
+            nroCliente = "CLI-30911",
+            telefonos = listOf("1149112233"),
+            representanteTecnico = "Tec. Gómez",
+            vencimiento = ahora.plus(5, ChronoUnit.DAYS),
+            estado = if (dibujante != null) EstadoTrabajo.DIBUJO_ENTREGADO else EstadoTrabajo.COMPLETADO,
+            inspectorId = inspectorId,
+            latitud = -34.6230,
+            longitud = -58.4290,
+            dibujanteId = dibujante?.id,
+            dibujanteNombre = dibujante?.nombre,
+            fechaDerivacion = dibujante?.let { ahora.minus(3, ChronoUnit.DAYS) },
+            cadUrl = dibujante?.let { CAD_URL_EJEMPLO },
+            observacionDibujo = dibujante?.let { "Plano de tablero en escala 1:20. Se agregó el detalle de la puesta a tierra." },
+            fechaEntregaDibujo = dibujante?.let { ahora.minus(2, ChronoUnit.HOURS) }
         )
     )
 
-    /** Resultados de demo (incluye el rechazado del trabajo 5 e inspección aprobada de Carabobo 520). */
+    /** Resultados de demo: el rechazado del trabajo 5 y las inspecciones aprobadas 6, 7 y 8. */
     fun resultados(
         ahora: Instant,
         inspectorId: String,
         prefijoId: String = "",
         inspectorHistorialId: String = inspectorId,
-        inspectorHistorialNombre: String? = null
+        inspectorHistorialNombre: String? = null,
+        inspectorNombre: String? = null
     ): List<Resultado> = listOf(
         resultadoRechazado(ahora, inspectorHistorialId, prefijoId, inspectorHistorialNombre),
         Resultado(
@@ -167,7 +225,28 @@ object DatosDemo {
             observaciones = "Inspección de caja subterránea aprobada. Parámetros de aislación y conexión conformes.",
             fecha = ahora,
             sync = SyncEstado.SINCRONIZADO,
-            fotos = emptyList()
+            fotos = emptyList(),
+            inspectorNombre = inspectorNombre
+        ),
+        Resultado(
+            trabajoId = "${prefijoId}7",
+            inspectorId = inspectorId,
+            veredicto = Veredicto.APROBADO,
+            observaciones = "Conexión nueva conforme. Pilar con caja de medidor y disyuntor en regla.",
+            fecha = ahora.minus(2, ChronoUnit.DAYS),
+            sync = SyncEstado.SINCRONIZADO,
+            fotos = emptyList(),
+            inspectorNombre = inspectorNombre
+        ),
+        Resultado(
+            trabajoId = "${prefijoId}8",
+            inspectorId = inspectorId,
+            veredicto = Veredicto.APROBADO,
+            observaciones = "Tablero trifásico aprobado para el aumento de potencia solicitado.",
+            fecha = ahora.minus(4, ChronoUnit.DAYS),
+            sync = SyncEstado.SINCRONIZADO,
+            fotos = emptyList(),
+            inspectorNombre = inspectorNombre
         )
     )
 

@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.inspectrack.domain.model.EstadoTrabajo
+import com.example.inspectrack.domain.model.inspeccionCompletada
 import com.example.inspectrack.domain.model.Resultado
 import com.example.inspectrack.domain.model.SyncEstado
 import com.example.inspectrack.domain.model.Trabajo
@@ -138,7 +139,7 @@ fun DetalleContent(
             )
         },
         bottomBar = {
-            if ((trabajoActual != null) && (trabajoActual.estado != EstadoTrabajo.COMPLETADO)) {
+            if ((trabajoActual != null) && !trabajoActual.estado.inspeccionCompletada) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -222,7 +223,7 @@ fun DetalleContent(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                if (trabajo.estado == EstadoTrabajo.COMPLETADO) {
+                                if (trabajo.estado.inspeccionCompletada) {
                                     Text(
                                         text = resultadoActual?.let { "Completado el ${formatearFecha(it.fecha)}" }
                                             ?: "Completado",
@@ -457,7 +458,7 @@ fun DetalleContent(
                             }
 
                             // Si el trabajo ya está completado, mostrar el resultado registrado
-                            if (trabajo.estado == EstadoTrabajo.COMPLETADO && resultadoActual != null) {
+                            if (trabajo.estado.inspeccionCompletada && resultadoActual != null) {
                                 Card(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(12.dp),

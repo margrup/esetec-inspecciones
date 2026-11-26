@@ -3,21 +3,31 @@ package com.example.inspectrack.presentation.supervisor
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.inspectrack.domain.model.EstadoTrabajo
+import com.example.inspectrack.domain.model.inspeccionCompletada
 import com.example.inspectrack.domain.model.Resultado
 import com.example.inspectrack.domain.model.Trabajo
 import com.example.inspectrack.domain.model.Urgencia
+import com.example.inspectrack.domain.model.Usuario
 import com.example.inspectrack.domain.model.urgencia
 import com.example.inspectrack.domain.repository.AuthRepository
 import com.example.inspectrack.domain.repository.ConectividadRepository
 import com.example.inspectrack.domain.repository.ResultadoRepository
 import com.example.inspectrack.domain.repository.TrabajoRepository
+import com.example.inspectrack.domain.usecase.CambiarDibujanteUseCase
+import com.example.inspectrack.domain.usecase.CancelarDerivacionUseCase
+import com.example.inspectrack.domain.usecase.DerivarADibujoUseCase
 import com.example.inspectrack.presentation.UiState
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -42,6 +52,9 @@ class PanelViewModel(
     private val resultadoRepository: ResultadoRepository,
     private val authRepository: AuthRepository,
     private val conectividadRepository: ConectividadRepository,
+    private val derivarADibujoUseCase: DerivarADibujoUseCase,
+    private val cambiarDibujanteUseCase: CambiarDibujanteUseCase,
+    private val cancelarDerivacionUseCase: CancelarDerivacionUseCase,
     /** null = el botón de datos de demo no se muestra (builds release o repositorios Fake). */
     private val cargarDatosDemo: (suspend () -> Result<String>)? = null
 ) : ViewModel() {
@@ -89,10 +102,19 @@ class PanelViewModel(
     private val _listaInspectores = MutableStateFlow<List<Pair<String, String>>>(emptyList())
     val listaInspectores: StateFlow<List<Pair<String, String>>> = _listaInspectores.asStateFlow()
 
+    /** Dibujantes de la zona del supervisor, para "Derivar a dibujo". */
+    private val _listaDibujantes = MutableStateFlow<List<Usuario>>(emptyList())
+    val listaDibujantes: StateFlow<List<Usuario>> = _listaDibujantes.asStateFlow()
+
+    /** Mensaje de error de la última derivación (se muestra una vez y se limpia). */
+    private val _mensaje = MutableStateFlow<String?>(null)
+    val mensaje: StateFlow<String?> = _mensaje.asStateFlow()
+
     init {
         observarUsuarioYConectividad()
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     private fun observarUsuarioYConectividad() {
         authRepository.usuarioActual
             .onEach { usuario ->
@@ -100,6 +122,13 @@ class PanelViewModel(
                     _zonaSupervisor.value = usuario.zona.name
                 }
             }.launchIn(viewModelScope)
+
+        authRepository.usuarioActual
+            .map { it?.zona }
+            .distinctUntilChanged()
+            .flatMapLatest { zona -> if (zona == null) flowOf(emptyList()) else authRepository.observarDibujantes(zona) }
+            .onEach { _listaDibujantes.value = it }
+            .launchIn(viewModelScope)
 
         authRepository.observarInspectores()
             .onEach { inspectores ->
@@ -119,6 +148,31 @@ class PanelViewModel(
         ) { trabajos, inspectorId, soloPorVencer, _ ->
             actualizarPanel(trabajos, inspectorId, soloPorVencer)
         }.launchIn(viewModelScope)
+    }
+
+    fun derivarADibujo(trabajoId: String, dibujante: Usuario) {
+        viewModelScope.launch {
+            derivarADibujoUseCase(trabajoId, dibujante)
+                .onFailure { _mensaje.value = it.message ?: "No se pudo derivar el trabajo." }
+        }
+    }
+
+    fun cambiarDibujante(trabajoId: String, dibujante: Usuario) {
+        viewModelScope.launch {
+            cambiarDibujanteUseCase(trabajoId, dibujante)
+                .onFailure { _mensaje.value = it.message ?: "No se pudo cambiar el dibujante." }
+        }
+    }
+
+    fun cancelarDerivacion(trabajoId: String) {
+        viewModelScope.launch {
+            cancelarDerivacionUseCase(trabajoId)
+                .onFailure { _mensaje.value = it.message ?: "No se pudo cancelar la derivación." }
+        }
+    }
+
+    fun mensajeMostrado() {
+        _mensaje.value = null
     }
 
     fun seleccionarInspectorFiltro(inspectorId: String?) {
@@ -165,7 +219,7 @@ class PanelViewModel(
         }
 
         val items = filtrados.map { trabajo ->
-            val resultado = if (trabajo.estado == EstadoTrabajo.COMPLETADO) {
+            val resultado = if (trabajo.estado.inspeccionCompletada) {
                 resultadoRepository.observarPorTrabajo(trabajo.id).firstOrNull()
             } else null
 

@@ -4,6 +4,9 @@ import android.util.Log
 import com.example.inspectrack.data.firestore.Firestore
 import com.example.inspectrack.data.firestore.aMapaFirestore
 import com.example.inspectrack.data.firestore.aTrabajo
+import com.example.inspectrack.data.firestore.camposDerivacionFirestore
+import com.example.inspectrack.data.firestore.camposEntregaFirestore
+import com.example.inspectrack.domain.model.EstadoTrabajo
 import com.example.inspectrack.domain.model.Rol
 import com.example.inspectrack.domain.model.Trabajo
 import com.example.inspectrack.domain.repository.AuthRepository
@@ -12,12 +15,14 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.Source
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.tasks.await
+import java.time.Instant
 
 /**
  * Trabajos en la colección "trabajos" de Firestore.
@@ -39,6 +44,75 @@ class FirestoreTrabajoRepository(
         observarConsulta(coleccion.whereEqualTo(Firestore.CAMPO_INSPECTOR_ID, inspectorId))
 
     override fun observarTodos(): Flow<List<Trabajo>> = observarConsulta(coleccion)
+
+    override fun observarDelDibujante(dibujanteId: String): Flow<List<Trabajo>> =
+        // Igual que con el inspector: las reglas solo aceptan la consulta filtrada por dibujanteId.
+        observarConsulta(coleccion.whereEqualTo(Firestore.CAMPO_DIBUJANTE_ID, dibujanteId))
+
+    override suspend fun derivarADibujo(
+        trabajoId: String,
+        dibujanteId: String,
+        dibujanteNombre: String,
+        fecha: Instant
+    ) {
+        // update() de solo esos campos y sin await(): funciona sin conexión (queda encolado).
+        coleccion.document(trabajoId)
+            .update(camposDerivacionFirestore(dibujanteId, dibujanteNombre, fecha))
+            .addOnFailureListener { e ->
+                Log.e(Firestore.TAG, "El servidor rechazó derivar a dibujo el trabajo $trabajoId", e)
+            }
+    }
+
+    override suspend fun cancelarDerivacion(trabajoId: String) {
+        // Vuelve a COMPLETADO y borra los campos del dibujante (no quedan en null: desaparecen),
+        // sin esperar al servidor. Al dibujante el trabajo le deja de aparecer en su lista.
+        coleccion.document(trabajoId)
+            .update(
+                mapOf(
+                    Firestore.CAMPO_ESTADO to EstadoTrabajo.COMPLETADO.name,
+                    Firestore.CAMPO_DIBUJANTE_ID to FieldValue.delete(),
+                    Firestore.CAMPO_DIBUJANTE_NOMBRE to FieldValue.delete(),
+                    Firestore.CAMPO_FECHA_DERIVACION to FieldValue.delete()
+                )
+            )
+            .addOnFailureListener { e ->
+                Log.e(Firestore.TAG, "El servidor rechazó cancelar la derivación del trabajo $trabajoId", e)
+            }
+    }
+
+    /**
+     * Consulta solo la caché local: ahí están las entregas que el servidor todavía no confirmó
+     * (hasPendingWrites), y funciona sin conexión. Igual que contarSinEnviar de los resultados.
+     */
+    override suspend fun contarEntregasSinEnviar(dibujanteId: String): Int = try {
+        coleccion.whereEqualTo(Firestore.CAMPO_DIBUJANTE_ID, dibujanteId)
+            .get(Source.CACHE)
+            .await()
+            .documents
+            .count { doc ->
+                doc.metadata.hasPendingWrites() &&
+                    doc.getString(Firestore.CAMPO_ESTADO) == EstadoTrabajo.DIBUJO_ENTREGADO.name
+            }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.e(Firestore.TAG, "No se pudieron contar las entregas sin enviar", e)
+        0
+    }
+
+    override suspend fun entregarDibujo(
+        trabajoId: String,
+        cadUrl: String,
+        observacion: String?,
+        fecha: Instant
+    ) {
+        // Solo los campos que las reglas le permiten cambiar al dibujante, sin esperar al servidor.
+        coleccion.document(trabajoId)
+            .update(camposEntregaFirestore(cadUrl, observacion, fecha))
+            .addOnFailureListener { e ->
+                Log.e(Firestore.TAG, "El servidor rechazó la entrega del dibujo del trabajo $trabajoId", e)
+            }
+    }
 
     override suspend fun obtener(id: String): Trabajo? = try {
         coleccion.document(id).get().await().aTrabajo()

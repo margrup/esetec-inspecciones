@@ -1,7 +1,10 @@
 package com.example.inspectrack.domain.repository
 
+import com.example.inspectrack.domain.model.EstadoTrabajo
 import com.example.inspectrack.domain.model.Trabajo
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import java.time.Instant
 
 interface TrabajoRepository {
     fun observarDelInspector(inspectorId: String): Flow<List<Trabajo>>
@@ -16,4 +19,69 @@ interface TrabajoRepository {
      * al asignar un trabajo con pitOrigen. Sin reglas de acceso (Fakes) no hace falta: no hace nada.
      */
     suspend fun permitirLecturaHistorial(nroPitOrigen: String, inspectorId: String) {}
+
+    /**
+     * Trabajos derivados al dibujante. Firestore lo resuelve con una consulta por dibujanteId (las
+     * reglas lo exigen); esta versión por defecto, para los repositorios en memoria, filtra la lista.
+     */
+    fun observarDelDibujante(dibujanteId: String): Flow<List<Trabajo>> =
+        observarTodos().map { trabajos -> trabajos.filter { it.dibujanteId == dibujanteId } }
+
+    /** Pasa el trabajo a EN_DIBUJO con el dibujante elegido. No espera al servidor. */
+    suspend fun derivarADibujo(
+        trabajoId: String,
+        dibujanteId: String,
+        dibujanteNombre: String,
+        fecha: Instant
+    ) {
+        val trabajo = obtener(trabajoId) ?: return
+        guardar(
+            trabajo.copy(
+                estado = EstadoTrabajo.EN_DIBUJO,
+                dibujanteId = dibujanteId,
+                dibujanteNombre = dibujanteNombre,
+                fechaDerivacion = fecha
+            )
+        )
+    }
+
+    /**
+     * Deshace la derivación: el trabajo vuelve a COMPLETADO y se borran dibujanteId, dibujanteNombre
+     * y fechaDerivacion. No espera al servidor.
+     */
+    suspend fun cancelarDerivacion(trabajoId: String) {
+        val trabajo = obtener(trabajoId) ?: return
+        guardar(
+            trabajo.copy(
+                estado = EstadoTrabajo.COMPLETADO,
+                dibujanteId = null,
+                dibujanteNombre = null,
+                fechaDerivacion = null
+            )
+        )
+    }
+
+    /**
+     * Entregas de dibujo del dibujante guardadas en este celular que todavía no llegaron al servidor.
+     * Solo mira lo local (no necesita conexión). En memoria todo está "enviado": devuelve 0.
+     */
+    suspend fun contarEntregasSinEnviar(dibujanteId: String): Int = 0
+
+    /** Pasa el trabajo a DIBUJO_ENTREGADO con el link al CAD. No espera al servidor. */
+    suspend fun entregarDibujo(
+        trabajoId: String,
+        cadUrl: String,
+        observacion: String?,
+        fecha: Instant
+    ) {
+        val trabajo = obtener(trabajoId) ?: return
+        guardar(
+            trabajo.copy(
+                estado = EstadoTrabajo.DIBUJO_ENTREGADO,
+                cadUrl = cadUrl,
+                observacionDibujo = observacion,
+                fechaEntregaDibujo = fecha
+            )
+        )
+    }
 }

@@ -24,6 +24,11 @@ import com.example.inspectrack.domain.repository.ResultadoRepository
 import com.example.inspectrack.domain.repository.TrabajoRepository
 import com.example.inspectrack.domain.segen.SegenReader
 import com.example.inspectrack.domain.usecase.AsignarTrabajoUseCase
+import com.example.inspectrack.domain.usecase.CambiarDibujanteUseCase
+import com.example.inspectrack.domain.usecase.CancelarDerivacionUseCase
+import com.example.inspectrack.domain.usecase.DerivarADibujoUseCase
+import com.example.inspectrack.domain.usecase.EntregarDibujoUseCase
+import com.example.inspectrack.domain.usecase.ObtenerTrabajosDibujanteUseCase
 import com.example.inspectrack.domain.usecase.ImportarSegenUseCase
 import com.example.inspectrack.domain.usecase.ContarInspeccionesSinEnviarUseCase
 import com.example.inspectrack.domain.usecase.ObtenerTrabajosCompletadosUseCase
@@ -129,7 +134,7 @@ class AppContainer(
     }
 
     val contarInspeccionesSinEnviarUseCase: ContarInspeccionesSinEnviarUseCase by lazy {
-        ContarInspeccionesSinEnviarUseCase(authRepository, resultadoRepository)
+        ContarInspeccionesSinEnviarUseCase(authRepository, resultadoRepository, trabajoRepository)
     }
 
     val verHistorialUseCase: VerHistorialUseCase by lazy {
@@ -146,6 +151,26 @@ class AppContainer(
 
     val asignarTrabajoUseCase: AsignarTrabajoUseCase by lazy {
         AsignarTrabajoUseCase(trabajoRepository)
+    }
+
+    val derivarADibujoUseCase: DerivarADibujoUseCase by lazy {
+        DerivarADibujoUseCase(trabajoRepository, resultadoRepository)
+    }
+
+    val cambiarDibujanteUseCase: CambiarDibujanteUseCase by lazy {
+        CambiarDibujanteUseCase(trabajoRepository)
+    }
+
+    val cancelarDerivacionUseCase: CancelarDerivacionUseCase by lazy {
+        CancelarDerivacionUseCase(trabajoRepository)
+    }
+
+    val entregarDibujoUseCase: EntregarDibujoUseCase by lazy {
+        EntregarDibujoUseCase(trabajoRepository)
+    }
+
+    val obtenerTrabajosDibujanteUseCase: ObtenerTrabajosDibujanteUseCase by lazy {
+        ObtenerTrabajosDibujanteUseCase(trabajoRepository)
     }
 
     private companion object {

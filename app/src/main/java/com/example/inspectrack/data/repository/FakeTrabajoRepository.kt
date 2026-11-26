@@ -11,7 +11,11 @@ import java.time.Instant
 
 class FakeTrabajoRepository : TrabajoRepository {
 
-    private val trabajosIniciales = DatosDemo.trabajos(ahora = Instant.now(), inspectorId = "insp1")
+    private val trabajosIniciales = DatosDemo.trabajos(
+        ahora = Instant.now(),
+        inspectorId = "insp1",
+        dibujante = DatosDemo.DibujanteDemo(id = "dib1", nombre = "Carlos Ruiz")
+    )
 
     private val trabajosFlow = MutableStateFlow(trabajosIniciales)
 

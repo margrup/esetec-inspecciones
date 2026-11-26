@@ -19,5 +19,14 @@ data class Trabajo(
     val estado: EstadoTrabajo,
     val inspectorId: String?,
     val latitud: Double?,
-    val longitud: Double?
+    val longitud: Double?,
+
+    // ---------- Dibujo (solo trabajos derivados por el supervisor) ----------
+    val dibujanteId: String? = null,
+    val dibujanteNombre: String? = null,
+    val fechaDerivacion: Instant? = null,
+    /** Link al archivo CAD que entrega el dibujante (https://...). */
+    val cadUrl: String? = null,
+    val observacionDibujo: String? = null,
+    val fechaEntregaDibujo: Instant? = null
 )

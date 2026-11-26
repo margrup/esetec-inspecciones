@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.inspectrack.domain.model.EstadoTrabajo
+import com.example.inspectrack.domain.model.inspeccionCompletada
 import com.example.inspectrack.domain.model.Resultado
 import com.example.inspectrack.domain.model.SyncEstado
 import com.example.inspectrack.domain.model.Trabajo
@@ -46,7 +47,7 @@ fun JobCard(
     ahora: Instant = Instant.now(),
     onClick: () -> Unit
 ) {
-    val completado = trabajo.estado == EstadoTrabajo.COMPLETADO
+    val completado = trabajo.estado.inspeccionCompletada
     val urgenciaCalculada = trabajo.urgencia(ahora)
     // Pendiente: la barra marca la urgencia. Completado: el veredicto (gris si todavía no se leyó).
     val colorBarra = if (completado) {

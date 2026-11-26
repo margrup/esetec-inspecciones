@@ -17,10 +17,15 @@ import androidx.navigation.navArgument
 import com.example.inspectrack.di.AppContainer
 import com.example.inspectrack.domain.model.Rol
 import com.example.inspectrack.domain.model.Usuario
+import com.example.inspectrack.domain.usecase.SinEnviar
 import com.example.inspectrack.presentation.ViewModelFactory
 import com.example.inspectrack.presentation.arranque.ArranqueScreen
 import com.example.inspectrack.presentation.arranque.ArranqueViewModel
 import com.example.inspectrack.presentation.components.ConfirmarCerrarSesionDialog
+import com.example.inspectrack.presentation.dibujante.DibujanteDetalleScreen
+import com.example.inspectrack.presentation.dibujante.DibujanteDetalleViewModel
+import com.example.inspectrack.presentation.dibujante.DibujanteListaScreen
+import com.example.inspectrack.presentation.dibujante.DibujanteListaViewModel
 import com.example.inspectrack.presentation.inspector.DetalleScreen
 import com.example.inspectrack.presentation.inspector.DetalleViewModel
 import com.example.inspectrack.presentation.inspector.ListaScreen
@@ -47,11 +52,14 @@ object Rutas {
     const val REGISTRAR = "registrar/{trabajoId}"
     const val PANEL = "panel"
     const val IMPORTAR = "importar"
+    const val DIBUJANTE_LISTA = "dibujante"
+    const val DIBUJANTE_DETALLE = "dibujante/detalle/{trabajoId}"
 
     const val ARG_TRABAJO_ID = "trabajoId"
 
     fun detalle(trabajoId: String) = "detalle/$trabajoId"
     fun registrar(trabajoId: String) = "registrar/$trabajoId"
+    fun dibujanteDetalle(trabajoId: String) = "dibujante/detalle/$trabajoId"
 }
 
 @Composable
@@ -73,33 +81,35 @@ fun AppNavHost(
         }
     }
 
-    // Antes de cerrar sesión: si quedan inspecciones sin enviar, se pide confirmación, porque sin
-    // sesión no se envían. null = no hay diálogo abierto.
-    var inspeccionesSinEnviar by remember { mutableStateOf<Int?>(null) }
+    // Antes de cerrar sesión: si quedan inspecciones (inspector) o entregas de dibujo (dibujante)
+    // sin enviar, se pide confirmación, porque sin sesión no se envían. null = no hay diálogo abierto.
+    var sinEnviar by remember { mutableStateOf<SinEnviar?>(null) }
     val cerrarSesion: () -> Unit = {
         scope.launch {
             val pendientes = container.contarInspeccionesSinEnviarUseCase()
-            if (pendientes > 0) inspeccionesSinEnviar = pendientes else cerrarSesionAhora()
+            if (pendientes.cantidad > 0) sinEnviar = pendientes else cerrarSesionAhora()
         }
     }
 
-    inspeccionesSinEnviar?.let { cantidad ->
+    sinEnviar?.let { pendientes ->
         ConfirmarCerrarSesionDialog(
-            cantidad = cantidad,
+            cantidad = pendientes.cantidad,
+            sonEntregasDeDibujo = pendientes.sonEntregasDeDibujo,
             onConfirmar = {
-                inspeccionesSinEnviar = null
+                sinEnviar = null
                 cerrarSesionAhora()
             },
-            onCancelar = { inspeccionesSinEnviar = null }
+            onCancelar = { sinEnviar = null }
         )
     }
 
-    // Lista para el inspector, Panel para el supervisor. Saca del historial la pantalla anterior
-    // (Arranque o Login) para que "atrás" no vuelva a ella.
+    // Lista para el inspector, Panel para el supervisor, sus dibujos para el dibujante. Saca del
+    // historial la pantalla anterior (Arranque o Login) para que "atrás" no vuelva a ella.
     val entrarSegunRol: (Usuario, String) -> Unit = { usuario, rutaAnterior ->
         val destino = when (usuario.rol) {
             Rol.INSPECTOR -> Rutas.LISTA
             Rol.SUPERVISOR -> Rutas.PANEL
+            Rol.DIBUJANTE -> Rutas.DIBUJANTE_LISTA
         }
         navController.navigate(destino) {
             popUpTo(rutaAnterior) { inclusive = true }
@@ -231,6 +241,9 @@ fun AppNavHost(
                         it.resultadoRepository,
                         it.authRepository,
                         it.conectividadRepository,
+                        it.derivarADibujoUseCase,
+                        it.cambiarDibujanteUseCase,
+                        it.cancelarDerivacionUseCase,
                         cargarDatosDemo = it.cargadorDatosDemo?.let { cargador -> cargador::cargar }
                     )
                 }
@@ -258,6 +271,45 @@ fun AppNavHost(
                 viewModel = vm,
                 onBackClick = { navController.popBackStack() },
                 onVerPanelClick = { navController.popBackStack(Rutas.PANEL, inclusive = false) }
+            )
+        }
+
+        // ---------- Dibujante ----------
+        composable(Rutas.DIBUJANTE_LISTA) {
+            val vm: DibujanteListaViewModel = viewModel(
+                factory = ViewModelFactory(container) {
+                    DibujanteListaViewModel(
+                        it.authRepository,
+                        it.conectividadRepository,
+                        it.obtenerTrabajosDibujanteUseCase
+                    )
+                }
+            )
+            DibujanteListaScreen(
+                viewModel = vm,
+                onTrabajoClick = { trabajoId -> navController.navigate(Rutas.dibujanteDetalle(trabajoId)) },
+                // Avisa si quedan entregas de dibujo sin enviar, igual que con el inspector.
+                onPerfilClick = cerrarSesion
+            )
+        }
+
+        composable(Rutas.DIBUJANTE_DETALLE, arguments = trabajoIdArg) { entry ->
+            val trabajoId = entry.arguments?.getString(Rutas.ARG_TRABAJO_ID).orEmpty()
+            val vm: DibujanteDetalleViewModel = viewModel(
+                factory = ViewModelFactory(container) {
+                    DibujanteDetalleViewModel(
+                        trabajoId,
+                        it.trabajoRepository,
+                        it.resultadoRepository,
+                        it.authRepository,
+                        it.conectividadRepository,
+                        it.entregarDibujoUseCase
+                    )
+                }
+            )
+            DibujanteDetalleScreen(
+                viewModel = vm,
+                onBackClick = { navController.popBackStack() }
             )
         }
     }

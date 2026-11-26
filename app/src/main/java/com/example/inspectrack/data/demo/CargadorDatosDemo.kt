@@ -3,6 +3,7 @@ package com.example.inspectrack.data.demo
 import android.util.Log
 import com.example.inspectrack.data.firestore.Firestore
 import com.example.inspectrack.data.firestore.aMapaFirestore
+import com.example.inspectrack.data.firestore.camposDibujoFirestore
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
@@ -14,9 +15,10 @@ import java.time.Instant
 
 /**
  * Solo para builds debug: sube a Firestore los mismos trabajos de prueba que usan los Fake,
- * asignados al inspector de demo, más el resultado rechazado del PIT 2600034871.
+ * asignados al inspector de demo, con sus resultados. Los trabajos 7 y 8 quedan derivados a
+ * dibujante@demo.com (en dibujo y con el dibujo entregado).
  *
- * Los documentos usan ids fijos ("demo-1" … "demo-6"), así que apretar el botón de nuevo
+ * Los documentos usan ids fijos ("demo-1" … "demo-8"), así que apretar el botón de nuevo
  * los pisa con vencimientos recalculados en vez de duplicarlos.
  */
 class CargadorDatosDemo(private val firestore: FirebaseFirestore) {
@@ -32,15 +34,21 @@ class CargadorDatosDemo(private val firestore: FirebaseFirestore) {
             ?.takeIf { it.uid != inspector.uid }
             ?: inspector
 
+        // Los trabajos 7 (en dibujo) y 8 (dibujo entregado) se derivan a dibujante@demo.com. Si no
+        // existe, quedan COMPLETADOS y aprobados, listos para derivar desde el Panel.
+        val dibujante = buscarDibujanteDemo()
+
         val ahora = Instant.now()
         val trabajos = DatosDemo.trabajos(
             ahora, inspector.uid, PREFIJO_ID,
-            inspectorHistorialId = inspectorHistorial.uid
+            inspectorHistorialId = inspectorHistorial.uid,
+            dibujante = dibujante
         )
         val resultados = DatosDemo.resultados(
             ahora, inspector.uid, PREFIJO_ID,
             inspectorHistorialId = inspectorHistorial.uid,
-            inspectorHistorialNombre = inspectorHistorial.nombre
+            inspectorHistorialNombre = inspectorHistorial.nombre,
+            inspectorNombre = inspector.nombre
         )
 
         // Igual que al asignar desde Importar: cada trabajo que es PIT de origen de otro lleva el uid
@@ -51,8 +59,10 @@ class CargadorDatosDemo(private val firestore: FirebaseFirestore) {
 
         val batch = firestore.batch()
         trabajos.forEach { trabajo ->
+            // set() sin merge: pisa el documento entero, así cada carga deja la demo como nueva.
             val datos = trabajo.aMapaFirestore() +
-                (Firestore.CAMPO_LECTORES_HISTORIAL to lectoresPorPit[trabajo.nroPit].orEmpty().distinct())
+                (Firestore.CAMPO_LECTORES_HISTORIAL to lectoresPorPit[trabajo.nroPit].orEmpty().distinct()) +
+                trabajo.camposDibujoFirestore()
             batch.set(firestore.collection(Firestore.TRABAJOS).document(trabajo.id), datos)
         }
         resultados.forEach { resultado ->
@@ -66,8 +76,14 @@ class CargadorDatosDemo(private val firestore: FirebaseFirestore) {
         val detalleHistorial = if (inspectorHistorial.uid != inspector.uid) {
             " Historial del PIT ${DatosDemo.PIT_CON_HISTORIAL} a cargo de ${inspectorHistorial.nombre}."
         } else ""
+        val detalleDibujo = if (dibujante != null) {
+            " Dibujos de demo derivados a ${dibujante.nombre}."
+        } else {
+            " No se encontró $EMAIL_DIBUJANTE_DEMO: los trabajos 7 y 8 quedan aprobados, sin derivar."
+        }
         Result.success(
-            "Listo: ${trabajos.size} trabajos y ${resultados.size} resultados de demo para ${inspector.nombre}.$detalleHistorial"
+            "Listo: ${trabajos.size} trabajos y ${resultados.size} resultados de demo para ${inspector.nombre}." +
+                detalleHistorial + detalleDibujo
         )
     } catch (e: CancellationException) {
         throw e
@@ -105,6 +121,16 @@ class CargadorDatosDemo(private val firestore: FirebaseFirestore) {
             .await()
             .documents
 
+    /** Perfil con email = dibujante@demo.com y rol DIBUJANTE, o null si no existe. */
+    private suspend fun buscarDibujanteDemo(): DatosDemo.DibujanteDemo? =
+        firestore.collection(Firestore.USUARIOS)
+            .whereEqualTo(Firestore.CAMPO_ROL, "DIBUJANTE")
+            .get(Source.SERVER)
+            .await()
+            .documents
+            .firstOrNull { it.getString(Firestore.CAMPO_EMAIL).equals(EMAIL_DIBUJANTE_DEMO, ignoreCase = true) }
+            ?.let { DatosDemo.DibujanteDemo(id = it.id, nombre = it.getString(Firestore.CAMPO_NOMBRE) ?: EMAIL_DIBUJANTE_DEMO) }
+
     private fun buscarPorEmail(inspectores: List<DocumentSnapshot>, email: String): InspectorDemo? =
         inspectores.firstOrNull { it.getString(Firestore.CAMPO_EMAIL).equals(email, ignoreCase = true) }
             ?.aInspectorDemo(email)
@@ -124,6 +150,7 @@ class CargadorDatosDemo(private val firestore: FirebaseFirestore) {
     private companion object {
         const val EMAIL_INSPECTOR_DEMO = "inspector@demo.com"
         const val EMAIL_INSPECTOR_HISTORIAL = "inspector2@demo.com"
+        const val EMAIL_DIBUJANTE_DEMO = "dibujante@demo.com"
         const val PREFIJO_ID = "demo-"
     }
 }

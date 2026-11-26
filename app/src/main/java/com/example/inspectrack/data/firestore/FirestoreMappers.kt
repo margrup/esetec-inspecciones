@@ -30,11 +30,28 @@ internal object Firestore {
      * de un trabajo suyo. Lo escribe el supervisor al asignar; lo usan las reglas de lectura.
      */
     const val CAMPO_LECTORES_HISTORIAL = "lectoresHistorial"
+
+    // Dibujo: los escriben solo la derivación (supervisor) y la entrega (dibujante), con update()
+    // de esos campos. Tienen que coincidir con firestore.rules.
+    const val CAMPO_ESTADO = "estado"
+    const val CAMPO_ZONA = "zona"
+    const val CAMPO_DIBUJANTE_ID = "dibujanteId"
+    const val CAMPO_DIBUJANTE_NOMBRE = "dibujanteNombre"
+    const val CAMPO_FECHA_DERIVACION = "fechaDerivacion"
+    const val CAMPO_CAD_URL = "cadUrl"
+    const val CAMPO_OBSERVACION_DIBUJO = "observacionDibujo"
+    const val CAMPO_FECHA_ENTREGA_DIBUJO = "fechaEntregaDibujo"
 }
 
 // ---------- Trabajo ----------
 
-/** Documento de "trabajos/{id}". El id del documento es [Trabajo.id], por eso no se guarda como campo. */
+/**
+ * Documento de "trabajos/{id}". El id del documento es [Trabajo.id], por eso no se guarda como campo.
+ *
+ * No incluye los campos de dibujo: [guardar] escribe con merge, así que quedan como estén. Si se
+ * mandaran acá (aunque sea en null), cuando el inspector completa un trabajo cambiarían campos
+ * además de "estado" y las reglas rechazarían la escritura.
+ */
 internal fun Trabajo.aMapaFirestore(): Map<String, Any?> = mapOf(
     "nroPit" to nroPit,
     "pitOrigen" to pitOrigen,
@@ -53,6 +70,41 @@ internal fun Trabajo.aMapaFirestore(): Map<String, Any?> = mapOf(
     "latitud" to latitud,
     "longitud" to longitud
 )
+
+/** Campos de derivación a dibujo (los escribe el supervisor). */
+internal fun camposDerivacionFirestore(
+    dibujanteId: String,
+    dibujanteNombre: String,
+    fechaDerivacion: java.time.Instant
+): Map<String, Any> = mapOf(
+    Firestore.CAMPO_ESTADO to EstadoTrabajo.EN_DIBUJO.name,
+    Firestore.CAMPO_DIBUJANTE_ID to dibujanteId,
+    Firestore.CAMPO_DIBUJANTE_NOMBRE to dibujanteNombre,
+    Firestore.CAMPO_FECHA_DERIVACION to Timestamp(fechaDerivacion)
+)
+
+/** Campos de entrega del dibujo (los escribe el dibujante). La observación es opcional. */
+internal fun camposEntregaFirestore(
+    cadUrl: String,
+    observacionDibujo: String?,
+    fechaEntregaDibujo: java.time.Instant
+): Map<String, Any?> = mapOf(
+    Firestore.CAMPO_ESTADO to EstadoTrabajo.DIBUJO_ENTREGADO.name,
+    Firestore.CAMPO_CAD_URL to cadUrl,
+    Firestore.CAMPO_OBSERVACION_DIBUJO to observacionDibujo,
+    Firestore.CAMPO_FECHA_ENTREGA_DIBUJO to Timestamp(fechaEntregaDibujo)
+)
+
+/** Todos los campos de dibujo que tenga el trabajo (para los datos de demo, que se cargan enteros). */
+internal fun Trabajo.camposDibujoFirestore(): Map<String, Any?> = buildMap {
+    if (dibujanteId != null && dibujanteNombre != null && fechaDerivacion != null) {
+        putAll(camposDerivacionFirestore(dibujanteId, dibujanteNombre, fechaDerivacion))
+    }
+    if (cadUrl != null && fechaEntregaDibujo != null) {
+        putAll(camposEntregaFirestore(cadUrl, observacionDibujo, fechaEntregaDibujo))
+    }
+    put(Firestore.CAMPO_ESTADO, estado.name)
+}
 
 /** Devuelve null (y lo registra en el log) si el documento no existe o le faltan campos obligatorios. */
 internal fun DocumentSnapshot.aTrabajo(): Trabajo? {
@@ -76,7 +128,13 @@ internal fun DocumentSnapshot.aTrabajo(): Trabajo? {
                 ?: return invalido("estado"),
             inspectorId = getString("inspectorId"),
             latitud = getDouble("latitud"),
-            longitud = getDouble("longitud")
+            longitud = getDouble("longitud"),
+            dibujanteId = getString(Firestore.CAMPO_DIBUJANTE_ID),
+            dibujanteNombre = getString(Firestore.CAMPO_DIBUJANTE_NOMBRE),
+            fechaDerivacion = getTimestamp(Firestore.CAMPO_FECHA_DERIVACION)?.toInstant(),
+            cadUrl = getString(Firestore.CAMPO_CAD_URL),
+            observacionDibujo = getString(Firestore.CAMPO_OBSERVACION_DIBUJO),
+            fechaEntregaDibujo = getTimestamp(Firestore.CAMPO_FECHA_ENTREGA_DIBUJO)?.toInstant()
         )
     } catch (e: RuntimeException) {
         // Por ejemplo, un campo cargado a mano con el tipo equivocado (texto en vez de fecha).

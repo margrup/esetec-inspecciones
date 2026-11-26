@@ -100,6 +100,23 @@ class ObtenerTrabajosCompletadosUseCaseTest {
     }
 
     @Test
+    fun invoke_trabajosDerivadosADibujo_siguenEnCompletadosDelInspector() = runTest {
+        val enDibujo = crearTrabajo("en_dibujo", ahora, EstadoTrabajo.EN_DIBUJO)
+        val entregado = crearTrabajo("entregado", ahora, EstadoTrabajo.DIBUJO_ENTREGADO)
+        val useCase = ObtenerTrabajosCompletadosUseCase(
+            FakeTrabajoRepository(listOf(enDibujo, entregado)),
+            FakeResultadoRepository(
+                listOf(
+                    crearResultado("en_dibujo", ahora.minus(1, ChronoUnit.DAYS)),
+                    crearResultado("entregado", ahora.minus(2, ChronoUnit.DAYS))
+                )
+            )
+        )
+
+        assertEquals(listOf("en_dibujo", "entregado"), useCase("insp1").first().map { it.trabajo.id })
+    }
+
+    @Test
     fun invoke_sinCompletados_devuelveListaVacia() = runTest {
         val useCase = ObtenerTrabajosCompletadosUseCase(
             FakeTrabajoRepository(listOf(crearTrabajo("p", ahora, EstadoTrabajo.PENDIENTE))),
