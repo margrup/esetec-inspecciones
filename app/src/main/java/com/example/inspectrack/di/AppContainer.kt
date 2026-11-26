@@ -4,6 +4,8 @@ import android.content.Context
 import com.example.inspectrack.BuildConfig
 import com.example.inspectrack.data.auth.PerfilGuardado
 import com.example.inspectrack.data.demo.CargadorDatosDemo
+import com.example.inspectrack.data.geo.AndroidGeocodificador
+import com.example.inspectrack.domain.geo.Geocodificador
 import com.example.inspectrack.data.repository.AndroidConectividadRepository
 import com.example.inspectrack.data.fotos.AlmacenLocalFotos
 import com.example.inspectrack.data.fotos.SubidorFotos
@@ -119,9 +121,14 @@ class AppContainer(
         DocxSegenReader()
     }
 
+    /** Dirección → coordenadas con el Geocoder del sistema (necesita Internet). */
+    val geocodificador: Geocodificador by lazy {
+        AndroidGeocodificador(appContext)
+    }
+
     /** Botón "Cargar datos de demo" del Panel: existe solo en builds debug y con Firebase. */
     val cargadorDatosDemo: CargadorDatosDemo? by lazy {
-        if (useRealRepositories && BuildConfig.DEBUG) CargadorDatosDemo(firestore) else null
+        if (useRealRepositories && BuildConfig.DEBUG) CargadorDatosDemo(firestore, geocodificador) else null
     }
 
     // Casos de Uso
@@ -146,7 +153,7 @@ class AppContainer(
     }
 
     val importarSegenUseCase: ImportarSegenUseCase by lazy {
-        ImportarSegenUseCase(segenReader)
+        ImportarSegenUseCase(segenReader, geocodificador)
     }
 
     val asignarTrabajoUseCase: AsignarTrabajoUseCase by lazy {

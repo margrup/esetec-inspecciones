@@ -27,8 +27,8 @@ class FakeSegenReader : SegenReader {
             vencimiento = Instant.now().plus(3, ChronoUnit.DAYS),
             estado = EstadoTrabajo.PENDIENTE,
             inspectorId = null,
-            latitud = -34.5880,
-            longitud = -58.4100,
+            latitud = null, // Las coordenadas las agrega ImportarSegenUseCase geocodificando la dirección.
+            longitud = null,
             camposNoLeidos = setOf("telefonos")
         )
     }

@@ -377,11 +377,7 @@ private fun TarjetaTrabajoMapa(
 
 @Composable
 private fun AvisoSinUbicacion(cantidad: Int, modifier: Modifier = Modifier) {
-    val texto = if (cantidad == 1) {
-        "1 trabajo pendiente no tiene ubicación y no aparece en el mapa"
-    } else {
-        "$cantidad trabajos pendientes no tienen ubicación y no aparecen en el mapa"
-    }
+    val texto = if (cantidad == 1) "1 trabajo sin ubicación en el mapa" else "$cantidad trabajos sin ubicación en el mapa"
     Text(
         text = texto,
         style = MaterialTheme.typography.labelMedium,

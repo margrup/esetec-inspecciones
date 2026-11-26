@@ -390,6 +390,7 @@ private fun RevisarDatosPaso(
             )
 
             CampoItemRow(label = "Dirección", valor = segenLeido.direccion, leido = !segenLeido.camposNoLeidos.contains("direccion"))
+            EstadoUbicacionRow(ubicada = segenLeido.latitud != null && segenLeido.longitud != null)
             CampoItemRow(label = "PIT", valor = segenLeido.nroPit, leido = !segenLeido.camposNoLeidos.contains("nroPit"))
             CampoItemRow(label = "Servicio", valor = segenLeido.servicio, leido = !segenLeido.camposNoLeidos.contains("servicio"))
             CampoItemRow(label = "Tipo de pedido", valor = segenLeido.tipoPedido, leido = !segenLeido.camposNoLeidos.contains("tipoPedido"))
@@ -501,6 +502,44 @@ private fun RevisarDatosPaso(
                 enabled = inspectorSeleccionado != null,
                 onClick = onAsignarTrabajo
             )
+        }
+    }
+}
+
+/** Resultado de geocodificar la dirección del SEGEN. Si no se ubicó, se puede asignar igual. */
+@Composable
+private fun EstadoUbicacionRow(ubicada: Boolean) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                if (ubicada) StatusEnPlazoContainer else StatusVenceProntoContainer,
+                RoundedCornerShape(8.dp)
+            )
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+    ) {
+        Icon(
+            imageVector = if (ubicada) Icons.Default.CheckCircle else Icons.Default.Warning,
+            contentDescription = null,
+            tint = if (ubicada) StatusEnPlazoGreen else StatusVenceProntoAmber,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Column {
+            Text(
+                text = if (ubicada) "Ubicación encontrada" else "No se pudo ubicar la dirección",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = if (ubicada) StatusEnPlazoGreen else StatusVenceProntoAmber
+            )
+            if (!ubicada) {
+                Text(
+                    text = "Podés asignarlo igual: no va a aparecer en el mapa del inspector.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
