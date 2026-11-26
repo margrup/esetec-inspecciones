@@ -16,6 +16,13 @@ interface AuthRepository {
     suspend fun iniciarSesion(email: String, clave: String): Result<Usuario>
 
     /**
+     * Pide el mail para restablecer la contraseña. Por seguridad, si el email no está registrado
+     * también se informa éxito (no se revela qué cuentas existen). El error trae un mensaje para
+     * mostrar: email inválido, sin conexión, demasiados intentos, etc.
+     */
+    suspend fun enviarRecuperacionClave(email: String): Result<Unit>
+
+    /**
      * Al abrir la app: si quedó una sesión iniciada, la recupera junto con el perfil, sin necesitar
      * conexión. Devuelve null si hay que pasar por el Login.
      */

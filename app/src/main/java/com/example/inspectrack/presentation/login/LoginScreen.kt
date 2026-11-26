@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -21,6 +22,7 @@ import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -28,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -62,6 +65,16 @@ fun LoginScreen(
     val mostrarClave by viewModel.mostrarClave.collectAsState()
     val uiState by viewModel.uiState.collectAsState()
     val sinConexion by viewModel.sinConexion.collectAsState()
+    val recuperacion by viewModel.recuperacion.collectAsState()
+    val emailRecuperacion by viewModel.emailRecuperacion.collectAsState()
+
+    RecuperarClaveDialog(
+        estado = recuperacion,
+        email = emailRecuperacion,
+        onEmailChange = viewModel::actualizarEmailRecuperacion,
+        onEnviar = viewModel::enviarRecuperacion,
+        onCerrar = viewModel::cerrarRecuperacion
+    )
 
     LaunchedEffect(uiState) {
         if (uiState is UiState.Content) {
@@ -82,7 +95,80 @@ fun LoginScreen(
         onClaveChange = viewModel::actualizarClave,
         onToggleMostrarClave = viewModel::toggleMostrarClave,
         onIngresar = viewModel::ingresar,
+        onOlvideClave = viewModel::abrirRecuperacion,
         modifier = modifier
+    )
+}
+
+/**
+ * "¿Olvidaste tu contraseña?": pide el email y manda el mail de Firebase para restablecerla.
+ * No se muestra si [estado] es [EstadoRecuperacion.Oculto].
+ */
+@Composable
+fun RecuperarClaveDialog(
+    estado: EstadoRecuperacion,
+    email: String,
+    onEmailChange: (String) -> Unit,
+    onEnviar: () -> Unit,
+    onCerrar: () -> Unit
+) {
+    if (estado is EstadoRecuperacion.Oculto) return
+    val enviando = estado is EstadoRecuperacion.Enviando
+
+    AlertDialog(
+        onDismissRequest = { if (!enviando) onCerrar() },
+        title = { Text("Recuperar contraseña", fontWeight = FontWeight.Bold) },
+        text = {
+            if (estado is EstadoRecuperacion.Enviado) {
+                Text(
+                    "Listo. Si ${estado.email} tiene una cuenta en InspecTrack, te llegó un mail con un " +
+                        "link para crear una contraseña nueva. Revisá también la carpeta de spam."
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Escribí tu email y te mandamos un link para crear una contraseña nueva.")
+                    val error = (estado as? EstadoRecuperacion.Editando)?.error
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = onEmailChange,
+                        label = { Text("Email") },
+                        singleLine = true,
+                        enabled = !enviando,
+                        isError = error != null,
+                        supportingText = error?.let { { Text(it) } },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { onEnviar() }),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            if (estado is EstadoRecuperacion.Enviado) {
+                TextButton(onClick = onCerrar, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+                    Text("Cerrar")
+                }
+            } else {
+                TextButton(
+                    onClick = onEnviar,
+                    enabled = !enviando,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Text(if (enviando) "Enviando…" else "Enviar")
+                }
+            }
+        },
+        dismissButton = {
+            if (estado !is EstadoRecuperacion.Enviado) {
+                TextButton(
+                    onClick = onCerrar,
+                    enabled = !enviando,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Text("Cancelar")
+                }
+            }
+        }
     )
 }
 
@@ -97,7 +183,8 @@ fun LoginContent(
     onClaveChange: (String) -> Unit,
     onToggleMostrarClave: () -> Unit,
     onIngresar: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOlvideClave: () -> Unit = {}
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -224,7 +311,17 @@ fun LoginContent(
                         .defaultMinSize(minHeight = 48.dp)
                 )
 
-                Spacer(modifier = Modifier.height(16.dp))
+                TextButton(
+                    onClick = onOlvideClave,
+                    enabled = uiState !is UiState.Loading,
+                    modifier = Modifier
+                        .align(Alignment.End)
+                        .defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Text("¿Olvidaste tu contraseña?")
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
 
                 // Mensajes de Error / Loading
                 when (uiState) {

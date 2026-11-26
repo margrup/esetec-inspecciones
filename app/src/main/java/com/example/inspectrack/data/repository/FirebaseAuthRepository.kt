@@ -20,6 +20,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -141,6 +142,35 @@ class FirebaseAuthRepository(
             // Firebase no se cierra, por si es solo un problema de red.
             Log.w(TAG, "No se pudo recuperar el perfil al arrancar", e)
             null
+        }
+    }
+
+    override suspend fun enviarRecuperacionClave(email: String): Result<Unit> = try {
+        withTimeout(TIEMPO_MAXIMO_MS) {
+            auth.sendPasswordResetEmail(email.trim()).await()
+        }
+        Result.success(Unit)
+    } catch (e: FirebaseAuthInvalidUserException) {
+        // El email no tiene cuenta: se responde igual que si se hubiera enviado (no revela cuentas).
+        Result.success(Unit)
+    } catch (e: CancellationException) {
+        // withTimeout también termina acá (TimeoutCancellationException): sin respuesta a tiempo.
+        if (e is TimeoutCancellationException) {
+            Result.failure(IllegalStateException("No hay conexión. Revisá tu Internet e intentá de nuevo."))
+        } else {
+            throw e
+        }
+    } catch (e: Exception) {
+        Result.failure(IllegalStateException(mensajeDeErrorRecuperacion(e)))
+    }
+
+    private fun mensajeDeErrorRecuperacion(e: Exception): String = when (e) {
+        is FirebaseAuthInvalidCredentialsException -> "El email no es válido. Revisalo e intentá de nuevo."
+        is FirebaseNetworkException -> "No hay conexión. Revisá tu Internet e intentá de nuevo."
+        is FirebaseTooManyRequestsException -> "Demasiados intentos. Esperá unos minutos e intentá de nuevo."
+        else -> {
+            Log.e(TAG, "Error desconocido al pedir el mail de recuperación", e)
+            "No se pudo enviar el mail. Intentá de nuevo."
         }
     }
 

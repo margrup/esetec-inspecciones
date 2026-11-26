@@ -70,6 +70,7 @@ import com.example.inspectrack.presentation.UiState
 import com.example.inspectrack.presentation.components.ConnectivityBanner
 import com.example.inspectrack.presentation.components.SkeletonCard
 import com.example.inspectrack.presentation.components.StateMessage
+import com.example.inspectrack.presentation.components.textoVencimiento
 import com.example.inspectrack.presentation.theme.InspecTrackTheme
 import com.example.inspectrack.presentation.theme.PrimaryBlue
 import com.example.inspectrack.presentation.theme.PrimaryBlueContainer
@@ -490,12 +491,8 @@ private fun CardTrabajoPanel(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                val formatterHora = DateTimeFormatter.ofPattern("HH:mm")
-                    .withZone(ZoneId.systemDefault())
-                val horaStr = formatterHora.format(trabajo.vencimiento)
-
                 Text(
-                    text = "Vence: $horaStr hs",
+                    text = textoVencimiento(trabajo.vencimiento),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
