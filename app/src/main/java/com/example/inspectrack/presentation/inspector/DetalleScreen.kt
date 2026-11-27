@@ -66,6 +66,7 @@ import com.example.inspectrack.presentation.components.ConnectivityBanner
 import com.example.inspectrack.presentation.components.FotosEvidencia
 import com.example.inspectrack.presentation.components.PrimaryBottomButton
 import com.example.inspectrack.presentation.components.SkeletonCard
+import com.example.inspectrack.presentation.components.ErrorDeCargaMessage
 import com.example.inspectrack.presentation.components.StateMessage
 import com.example.inspectrack.presentation.components.SyncChip
 import com.example.inspectrack.presentation.components.UrgencyChip
@@ -193,12 +194,10 @@ fun DetalleContent(
                     }
 
                     is UiState.Error -> {
-                        StateMessage(
-                            icono = Icons.Default.ErrorOutline,
-                            titulo = "Error al cargar detalle",
-                            texto = uiState.mensaje,
-                            botonTexto = "Reintentar",
-                            onClick = onReintentar
+                        ErrorDeCargaMessage(
+                            error = uiState,
+                            titulo = "Error al cargar el detalle",
+                            onReintentar = onReintentar
                         )
                     }
 
@@ -273,7 +272,7 @@ fun DetalleContent(
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
-                                            text = "Ubicación y Dirección",
+                                            text = "Ubicación y dirección",
                                             style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -377,7 +376,7 @@ fun DetalleContent(
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
-                                            text = "Datos del Cliente",
+                                            text = "Datos del cliente",
                                             style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -390,7 +389,7 @@ fun DetalleContent(
                                         style = MaterialTheme.typography.bodyMedium
                                     )
                                     Text(
-                                        text = "Nº de cliente: ${trabajo.nroCliente ?: "-"}",
+                                        text = "N° de cliente: ${trabajo.nroCliente ?: "-"}",
                                         style = MaterialTheme.typography.bodyMedium
                                     )
                                     Text(

@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.LocationOff
 import androidx.compose.material3.Button
@@ -69,6 +68,7 @@ import com.example.inspectrack.presentation.UiState
 import com.example.inspectrack.presentation.components.ConnectivityBanner
 import com.example.inspectrack.presentation.components.InspectorBottomBar
 import com.example.inspectrack.presentation.components.SeccionInspector
+import com.example.inspectrack.presentation.components.ErrorDeCargaMessage
 import com.example.inspectrack.presentation.components.StateMessage
 import com.example.inspectrack.presentation.components.UrgencyChip
 import com.example.inspectrack.presentation.theme.InspecTrackTheme
@@ -325,12 +325,10 @@ fun MapaContent(
                     }
 
                     is UiState.Error -> {
-                        StateMessage(
-                            icono = Icons.Default.ErrorOutline,
+                        ErrorDeCargaMessage(
+                            error = uiState,
                             titulo = "Error al cargar el mapa",
-                            texto = uiState.mensaje,
-                            botonTexto = "Reintentar",
-                            onClick = onReintentar
+                            onReintentar = onReintentar
                         )
                     }
 
@@ -458,7 +456,7 @@ private fun TarjetaTrabajoMapa(
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "PIT: ${trabajo.nroPit}",
+                text = "PIT ${trabajo.nroPit}",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

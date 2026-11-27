@@ -49,6 +49,9 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,6 +75,8 @@ import com.example.inspectrack.domain.model.puedeConfirmar
 import com.example.inspectrack.presentation.components.ConnectivityBanner
 import com.example.inspectrack.presentation.components.PrimaryBottomButton
 import com.example.inspectrack.presentation.components.SyncChip
+import com.example.inspectrack.presentation.components.color
+import com.example.inspectrack.presentation.components.texto
 import com.example.inspectrack.presentation.theme.InspecTrackTheme
 import com.example.inspectrack.presentation.theme.PrimaryBlue
 import com.example.inspectrack.presentation.theme.StatusEnPlazoContainer
@@ -99,6 +104,9 @@ fun RegistrarScreen(
     val sinConexion by viewModel.sinConexion.collectAsState()
     val procesandoFoto by viewModel.procesandoFoto.collectAsState()
     val errorFoto by viewModel.errorFoto.collectAsState()
+    val isSubmitting by viewModel.isSubmitting.collectAsState()
+    val errorEnvio by viewModel.errorEnvio.collectAsState()
+    val enviadoSinConexion by viewModel.enviadoSinConexion.collectAsState()
 
     // Cámara del sistema: escribe la foto original en un archivo temporal de la app (nunca en la galería).
     val context = LocalContext.current
@@ -135,7 +143,10 @@ fun RegistrarScreen(
         onVolverAMisTrabajos = onVolverAMisTrabajos,
         modifier = modifier,
         procesandoFoto = procesandoFoto,
-        errorFoto = errorFoto
+        errorFoto = errorFoto,
+        isSubmitting = isSubmitting,
+        errorEnvio = errorEnvio,
+        enviadoSinConexion = enviadoSinConexion
     )
 }
 
@@ -160,13 +171,17 @@ fun RegistrarContent(
     onVolverAMisTrabajos: () -> Unit,
     modifier: Modifier = Modifier,
     procesandoFoto: Boolean = false,
-    errorFoto: String? = null
+    errorFoto: String? = null,
+    isSubmitting: Boolean = false,
+    errorEnvio: String? = null,
+    /** Conectividad en el momento del envío (no la actual), para el texto de la pantalla de éxito. */
+    enviadoSinConexion: Boolean = sinConexion
 ) {
     // Si ya se registró el resultado con éxito, mostramos la pantalla de confirmación/éxito
     if (resultadoExitoso != null) {
         ResultadoGuardadoScreen(
             resultado = resultadoExitoso,
-            sinConexion = sinConexion,
+            sinConexion = enviadoSinConexion,
             onVolverAMisTrabajos = onVolverAMisTrabajos,
             modifier = modifier
         )
@@ -175,6 +190,41 @@ fun RegistrarContent(
 
     val esRechazadoSinObservacion = (veredicto == Veredicto.RECHAZADO) && observaciones.isBlank()
     val sePuedeConfirmar = puedeConfirmar(veredicto, observaciones) && !procesandoFoto
+
+    // Con algo cargado, salir (atrás o la X) pide confirmación para no perderlo sin querer.
+    val hayDatosCargados = veredicto != null || observaciones.isNotBlank() || fotos.isNotEmpty()
+    var confirmarDescarte by rememberSaveable { mutableStateOf(false) }
+    val salir: () -> Unit = {
+        if (hayDatosCargados) confirmarDescarte = true else onCerrarClick()
+    }
+    BackHandler(enabled = hayDatosCargados) { confirmarDescarte = true }
+
+    if (confirmarDescarte) {
+        AlertDialog(
+            onDismissRequest = { confirmarDescarte = false },
+            title = { Text("¿Descartar el registro?", fontWeight = FontWeight.Bold) },
+            text = { Text("Se van a perder el veredicto, las observaciones y las fotos que cargaste.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmarDescarte = false
+                        onCerrarClick()
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Text("Descartar", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { confirmarDescarte = false },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Text("Seguir editando")
+                }
+            }
+        )
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -197,7 +247,7 @@ fun RegistrarContent(
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = onCerrarClick) {
+                    IconButton(onClick = salir) {
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Cerrar",
@@ -331,7 +381,7 @@ fun RegistrarContent(
                         value = observaciones,
                         onValueChange = onActualizarObservaciones,
                         label = { Text("Observaciones") },
-                        placeholder = { Text("Escribí las observaciones detalladas...") },
+                        placeholder = { Text("Escribí las observaciones detalladas…") },
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 120.dp),
@@ -472,8 +522,8 @@ fun RegistrarContent(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(text = "Veredicto: ", fontWeight = FontWeight.Bold)
                         Text(
-                            text = veredicto?.name ?: "",
-                            color = if (veredicto == Veredicto.APROBADO) StatusEnPlazoGreen else StatusVencidoRed,
+                            text = veredicto?.texto().orEmpty(),
+                            color = veredicto?.color() ?: MaterialTheme.colorScheme.onSurface,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -487,19 +537,39 @@ fun RegistrarContent(
                         text = "Fotos adjuntas: ${fotos.size}",
                         style = MaterialTheme.typography.bodyMedium
                     )
+
+                    if (errorEnvio != null) {
+                        Text(
+                            text = errorEnvio,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
                 }
             },
             confirmButton = {
                 Button(
                     onClick = onConfirmarYEnviar,
+                    enabled = !isSubmitting,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 ) {
-                    Text("Enviar")
+                    if (isSubmitting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Enviando…")
+                    } else {
+                        Text(if (errorEnvio != null) "Reintentar" else "Enviar")
+                    }
                 }
             },
             dismissButton = {
                 TextButton(
                     onClick = onCerrarResumen,
+                    enabled = !isSubmitting,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 ) {
                     Text("Volver a editar")
@@ -516,23 +586,19 @@ fun ResultadoGuardadoScreen(
     onVolverAMisTrabajos: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val titulo = if (sinConexion || resultado.sync == SyncEstado.PENDIENTE) {
-        "Resultado guardado en el celular"
-    } else {
-        "Resultado guardado y sincronizado"
+    // [sinConexion] es la conectividad al momento de enviar. Con conexión, Firestore lo manda en el
+    // acto (las fotos, si hay, terminan de subirse en segundo plano); sin conexión queda en el celular.
+    val titulo = if (sinConexion) "Resultado guardado en el celular" else "Resultado enviado"
+
+    val mensaje = when {
+        sinConexion -> "Se va a enviar solo cuando vuelva la señal. No tenés que hacer nada más."
+        resultado.fotos.isNotEmpty() ->
+            "La inspección se envió al servidor. Las fotos se terminan de subir en segundo plano."
+        else -> "La inspección se envió al servidor."
     }
 
-    val mensaje = if (sinConexion || resultado.sync == SyncEstado.PENDIENTE) {
-        "Se va a enviar solo cuando vuelva la señal. No tenés que hacer nada más."
-    } else {
-        "La inspección fue enviada correctamente al servidor."
-    }
-
-    val icono = if (sinConexion || resultado.sync == SyncEstado.PENDIENTE) {
-        Icons.Default.PhoneAndroid
-    } else {
-        Icons.Default.CheckCircle
-    }
+    val icono = if (sinConexion) Icons.Default.PhoneAndroid else Icons.Default.CheckCircle
+    val sync = if (sinConexion) SyncEstado.PENDIENTE else SyncEstado.SINCRONIZADO
 
     // El resultado ya se guardó: "atrás" no vuelve al Detalle (que todavía lo muestra pendiente y
     // dejaría registrarlo otra vez), sino a la Lista, igual que "Volver a mis trabajos".
@@ -597,7 +663,7 @@ fun ResultadoGuardadoScreen(
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            SyncChip(sync = resultado.sync)
+            SyncChip(sync = sync)
         }
     }
 }

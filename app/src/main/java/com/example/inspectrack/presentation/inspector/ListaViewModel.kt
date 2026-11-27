@@ -8,16 +8,21 @@ import com.example.inspectrack.domain.repository.AuthRepository
 import com.example.inspectrack.domain.repository.ConectividadRepository
 import com.example.inspectrack.domain.usecase.ObtenerTrabajosCompletadosUseCase
 import com.example.inspectrack.domain.usecase.ObtenerTrabajosPriorizadosUseCase
-import com.example.inspectrack.presentation.ErrorTipo
+import com.example.inspectrack.presentation.PrimerIngresoSinConexion
 import com.example.inspectrack.presentation.UiState
 import com.example.inspectrack.presentation.errorDeCarga
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -50,17 +55,18 @@ class ListaViewModel(
     private val _ultimaActualizacion = MutableStateFlow<String?>(null)
     val ultimaActualizacion: StateFlow<String?> = _ultimaActualizacion.asStateFlow()
 
-    private var inspectorIdActual: String = "insp1"
-    private var esPrimerIngreso: Boolean = true
+    private val primerIngreso = PrimerIngresoSinConexion(MENSAJE_PRIMER_INGRESO)
     private var cargaJob: Job? = null
 
     init {
-        observarUsuarioYConectividad()
+        conectividadRepository.enLinea
+            .onEach { enLinea -> _sinConexion.value = !enLinea }
+            .launchIn(viewModelScope)
+        cargarTrabajos()
     }
 
     fun seleccionarTab(index: Int) {
         _tabSeleccionada.value = index
-        cargarTrabajos()
     }
 
     fun reintentar() {
@@ -68,67 +74,55 @@ class ListaViewModel(
         cargarTrabajos()
     }
 
-    private fun observarUsuarioYConectividad() {
-        authRepository.usuarioActual
-            .onEach { usuario ->
-                if (usuario != null) {
-                    inspectorIdActual = usuario.id
-                }
-            }.launchIn(viewModelScope)
-
-        combine(
-            conectividadRepository.enLinea,
-            tabSeleccionada
-        ) { enLinea, _ ->
-            _sinConexion.value = !enLinea
-            cargarTrabajos()
-        }.launchIn(viewModelScope)
-    }
-
-    fun cargarTrabajos() {
-        val enLinea = !sinConexion.value
-
-        // Cancela la escucha anterior: con Firestore cada recolección abre un snapshot listener,
-        // y sin esto se acumulaba uno nuevo en cada cambio de pestaña o de conectividad.
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun cargarTrabajos() {
+        // Cancela la escucha anterior: con Firestore cada recolección abre un snapshot listener.
         cargaJob?.cancel()
+        // Se espera al usuario logueado (sin id inicial inventado) y se escucha solo con el suyo.
         // Pendientes y completados salen de casos de uso distintos: el de pendientes descarta los
         // completados (también lo usa el Mapa), así que no sirve para la pestaña "Completados".
         // Firestore comparte un solo listener para las dos consultas, porque son la misma.
-        cargaJob = combine(
-            obtenerTrabajosPriorizadosUseCase(inspectorIdActual),
-            obtenerTrabajosCompletadosUseCase(inspectorIdActual)
-        ) { pendientes, completados -> pendientes to completados }
-            .onEach { (pendientes, completados) ->
-                _cantidadPendientes.value = pendientes.size
-
-                val listaFiltrada = if (_tabSeleccionada.value == 0) {
-                    pendientes.map { ItemLista(trabajo = it) }
-                } else {
-                    completados.map { ItemLista(trabajo = it.trabajo, resultado = it.resultado) }
-                }
-                val sinNingunTrabajo = pendientes.isEmpty() && completados.isEmpty()
-
-                if (!enLinea && sinNingunTrabajo && esPrimerIngreso) {
-                    _uiState.value = UiState.Error(
-                        mensaje = "Necesitás conexión a Internet para cargar tus asignaciones por primera vez.",
-                        tipo = ErrorTipo.PRIMER_INGRESO_SIN_CONEXION
-                    )
-                } else if (listaFiltrada.isEmpty()) {
-                    _uiState.value = UiState.Empty
-                    if (enLinea && _ultimaActualizacion.value == null) {
-                        _ultimaActualizacion.value = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
-                    }
-                    esPrimerIngreso = false
-                } else {
-                    _uiState.value = UiState.Content(listaFiltrada)
-                    if (enLinea && _ultimaActualizacion.value == null) {
-                        _ultimaActualizacion.value = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
-                    }
-                    esPrimerIngreso = false
-                }
+        val trabajos = authRepository.usuarioActual
+            .filterNotNull()
+            .map { it.id }
+            .distinctUntilChanged()
+            .flatMapLatest { inspectorId ->
+                combine(
+                    obtenerTrabajosPriorizadosUseCase(inspectorId),
+                    obtenerTrabajosCompletadosUseCase(inspectorId)
+                ) { pendientes, completados -> pendientes to completados }
             }
+
+        // La pestaña y la conectividad solo cambian qué se muestra: no vuelven a abrir la escucha.
+        cargaJob = combine(trabajos, conectividadRepository.enLinea, _tabSeleccionada) { (pendientes, completados), enLinea, tab ->
+            _cantidadPendientes.value = pendientes.size
+
+            val error = primerIngreso.evaluar(
+                enLinea = enLinea,
+                sinDatos = pendientes.isEmpty() && completados.isEmpty()
+            )
+            if (error != null) {
+                _uiState.value = error
+                return@combine
+            }
+
+            val listaFiltrada = if (tab == 0) {
+                pendientes.map { ItemLista(trabajo = it) }
+            } else {
+                completados.map { ItemLista(trabajo = it.trabajo, resultado = it.resultado) }
+            }
+            _uiState.value = if (listaFiltrada.isEmpty()) UiState.Empty else UiState.Content(listaFiltrada)
+            if (enLinea && _ultimaActualizacion.value == null) {
+                _ultimaActualizacion.value = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
+            }
+        }
             // Error de Firestore (por ejemplo, lectura rechazada): pantalla de error con "Reintentar".
             .catch { e -> _uiState.value = errorDeCarga(e, "No se pudieron cargar tus trabajos.") }
             .launchIn(viewModelScope)
+    }
+
+    private companion object {
+        const val MENSAJE_PRIMER_INGRESO =
+            "Necesitás conexión a Internet para cargar tus asignaciones por primera vez."
     }
 }

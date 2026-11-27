@@ -81,13 +81,13 @@ fun AppNavHost(
         }
     }
 
-    // Antes de cerrar sesión: si quedan inspecciones (inspector) o entregas de dibujo (dibujante)
-    // sin enviar, se pide confirmación, porque sin sesión no se envían. null = no hay diálogo abierto.
+    // Antes de cerrar sesión siempre se pide confirmación. Si quedan inspecciones (inspector) o
+    // entregas de dibujo (dibujante) sin enviar, el diálogo además lo avisa, porque sin sesión no se
+    // envían. null = no hay diálogo abierto.
     var sinEnviar by remember { mutableStateOf<SinEnviar?>(null) }
     val cerrarSesion: () -> Unit = {
         scope.launch {
-            val pendientes = container.contarInspeccionesSinEnviarUseCase()
-            if (pendientes.cantidad > 0) sinEnviar = pendientes else cerrarSesionAhora()
+            sinEnviar = container.contarInspeccionesSinEnviarUseCase()
         }
     }
 
@@ -176,6 +176,7 @@ fun AppNavHost(
                 factory = ViewModelFactory(container) {
                     MapaViewModel(
                         it.obtenerTrabajosPriorizadosUseCase,
+                        it.obtenerTrabajosCompletadosUseCase,
                         it.authRepository,
                         it.conectividadRepository
                     )

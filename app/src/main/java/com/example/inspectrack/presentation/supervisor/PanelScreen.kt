@@ -21,7 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Draw
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.UploadFile
@@ -69,7 +68,10 @@ import com.example.inspectrack.domain.model.Veredicto
 import com.example.inspectrack.presentation.UiState
 import com.example.inspectrack.presentation.components.ConnectivityBanner
 import com.example.inspectrack.presentation.components.SkeletonCard
+import com.example.inspectrack.presentation.components.ErrorDeCargaMessage
 import com.example.inspectrack.presentation.components.StateMessage
+import com.example.inspectrack.presentation.components.lineaPitServicio
+import com.example.inspectrack.presentation.components.unirConPunto
 import com.example.inspectrack.presentation.components.textoVencimiento
 import com.example.inspectrack.presentation.theme.InspecTrackTheme
 import com.example.inspectrack.presentation.theme.PrimaryBlue
@@ -126,6 +128,7 @@ fun PanelScreen(
         onCancelarDerivacion = viewModel::cancelarDerivacion,
         mensaje = mensaje,
         onMensajeMostrado = viewModel::mensajeMostrado,
+        onQuitarFiltros = viewModel::quitarFiltros,
         modifier = modifier
     )
 }
@@ -157,7 +160,8 @@ fun PanelContent(
     onCancelarDerivacion: (trabajoId: String) -> Unit = {},
     /** Error de la última derivación, se muestra en un Snackbar. */
     mensaje: String? = null,
-    onMensajeMostrado: () -> Unit = {}
+    onMensajeMostrado: () -> Unit = {},
+    onQuitarFiltros: () -> Unit = {}
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(mensaje) {
@@ -174,7 +178,7 @@ fun PanelContent(
             TopAppBar(
                 title = {
                     Text(
-                        text = "Panel · $zonaSupervisor",
+                        text = unirConPunto("Panel", zonaSupervisor),
                         color = MaterialTheme.colorScheme.onPrimary,
                         fontWeight = FontWeight.Bold
                     )
@@ -334,20 +338,29 @@ fun PanelContent(
                     }
 
                     is UiState.Empty -> {
-                        StateMessage(
-                            icono = Icons.Default.Inbox,
-                            titulo = "Sin inspecciones en el panel",
-                            texto = "No se encontraron trabajos con los filtros seleccionados."
-                        )
+                        val hayFiltros = inspectorFiltro != null || filtroPorVencer
+                        if (hayFiltros) {
+                            StateMessage(
+                                icono = Icons.Default.FilterList,
+                                titulo = "Ningún trabajo con estos filtros",
+                                texto = "Probá con otro inspector o quitá los filtros para ver todos los trabajos.",
+                                botonTexto = "Quitar filtros",
+                                onClick = onQuitarFiltros
+                            )
+                        } else {
+                            StateMessage(
+                                icono = Icons.Default.Inbox,
+                                titulo = "Todavía no hay trabajos",
+                                texto = "Importá un SEGEN para crear y asignar el primero."
+                            )
+                        }
                     }
 
                     is UiState.Error -> {
-                        StateMessage(
-                            icono = Icons.Default.ErrorOutline,
+                        ErrorDeCargaMessage(
+                            error = uiState,
                             titulo = "Error al cargar el panel",
-                            texto = uiState.mensaje,
-                            botonTexto = "Reintentar",
-                            onClick = onReintentar
+                            onReintentar = onReintentar
                         )
                     }
 
@@ -474,7 +487,7 @@ private fun CardTrabajoPanel(
             Spacer(modifier = Modifier.height(4.dp))
 
             Text(
-                text = "PIT: ${trabajo.nroPit} · ${trabajo.servicio}",
+                text = lineaPitServicio(trabajo),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -757,7 +770,7 @@ fun PanelScreenDatosDemoPreview() {
         PanelContent(
             uiState = UiState.Empty,
             sinConexion = false,
-            zonaSupervisor = "CAPITAL",
+            zonaSupervisor = "Capital",
             contadorPendientes = 0,
             contadorPorVencer = 0,
             contadorVencidos = 0,
@@ -781,7 +794,7 @@ fun PanelScreenLoadingPreview() {
         PanelContent(
             uiState = UiState.Loading,
             sinConexion = false,
-            zonaSupervisor = "CAPITAL",
+            zonaSupervisor = "Capital",
             contadorPendientes = 0,
             contadorPorVencer = 0,
             contadorVencidos = 0,
@@ -803,7 +816,7 @@ fun PanelScreenEmptyPreview() {
         PanelContent(
             uiState = UiState.Empty,
             sinConexion = false,
-            zonaSupervisor = "CAPITAL",
+            zonaSupervisor = "Capital",
             contadorPendientes = 0,
             contadorPorVencer = 0,
             contadorVencidos = 0,
@@ -883,7 +896,7 @@ fun PanelScreenContentPreview() {
         PanelContent(
             uiState = UiState.Content(itemsEjemplo),
             sinConexion = false,
-            zonaSupervisor = "CAPITAL",
+            zonaSupervisor = "Capital",
             contadorPendientes = 4,
             contadorPorVencer = 2,
             contadorVencidos = 1,
@@ -930,7 +943,7 @@ fun PanelScreenContentOfflinePreview() {
         PanelContent(
             uiState = UiState.Content(itemsEjemplo),
             sinConexion = true,
-            zonaSupervisor = "CAPITAL",
+            zonaSupervisor = "Capital",
             contadorPendientes = 1,
             contadorPorVencer = 1,
             contadorVencidos = 0,
@@ -952,7 +965,7 @@ fun PanelScreenErrorPreview() {
         PanelContent(
             uiState = UiState.Error("No se pudo obtener la lista consolidada de trabajos."),
             sinConexion = false,
-            zonaSupervisor = "CAPITAL",
+            zonaSupervisor = "Capital",
             contadorPendientes = 0,
             contadorPorVencer = 0,
             contadorVencidos = 0,

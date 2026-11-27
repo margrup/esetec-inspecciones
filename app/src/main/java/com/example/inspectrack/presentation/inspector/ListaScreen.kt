@@ -13,9 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Inbox
-import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -41,6 +39,7 @@ import com.example.inspectrack.domain.model.Veredicto
 import com.example.inspectrack.presentation.ErrorTipo
 import com.example.inspectrack.presentation.UiState
 import com.example.inspectrack.presentation.components.ConnectivityBanner
+import com.example.inspectrack.presentation.components.ErrorDeCargaMessage
 import com.example.inspectrack.presentation.components.InspectorBottomBar
 import com.example.inspectrack.presentation.components.SeccionInspector
 import com.example.inspectrack.presentation.components.JobCard
@@ -220,23 +219,11 @@ fun ListaContent(
                     }
 
                     is UiState.Error -> {
-                        if (uiState.tipo == ErrorTipo.PRIMER_INGRESO_SIN_CONEXION) {
-                            StateMessage(
-                                icono = Icons.Default.WifiOff,
-                                titulo = "Primer ingreso sin conexión",
-                                texto = "Necesitás conexión a Internet para cargar tus asignaciones por primera vez.",
-                                botonTexto = "Reintentar conexión",
-                                onClick = onReintentar
-                            )
-                        } else {
-                            StateMessage(
-                                icono = Icons.Default.ErrorOutline,
-                                titulo = "Error al cargar datos",
-                                texto = uiState.mensaje,
-                                botonTexto = "Reintentar",
-                                onClick = onReintentar
-                            )
-                        }
+                        ErrorDeCargaMessage(
+                            error = uiState,
+                            titulo = "Error al cargar datos",
+                            onReintentar = onReintentar
+                        )
                     }
 
                     is UiState.Content -> {

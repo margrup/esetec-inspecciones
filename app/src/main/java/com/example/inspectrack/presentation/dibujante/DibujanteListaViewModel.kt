@@ -7,6 +7,7 @@ import com.example.inspectrack.domain.repository.AuthRepository
 import com.example.inspectrack.domain.repository.ConectividadRepository
 import com.example.inspectrack.domain.usecase.ObtenerTrabajosDibujanteUseCase
 import com.example.inspectrack.domain.usecase.TrabajosDibujante
+import com.example.inspectrack.presentation.PrimerIngresoSinConexion
 import com.example.inspectrack.presentation.UiState
 import com.example.inspectrack.presentation.errorDeCarga
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -32,7 +33,7 @@ enum class TabDibujante { PARA_DIBUJAR, ENTREGADOS }
  */
 class DibujanteListaViewModel(
     private val authRepository: AuthRepository,
-    conectividadRepository: ConectividadRepository,
+    private val conectividadRepository: ConectividadRepository,
     private val obtenerTrabajosDibujanteUseCase: ObtenerTrabajosDibujanteUseCase
 ) : ViewModel() {
 
@@ -51,6 +52,9 @@ class DibujanteListaViewModel(
     private val _sinConexion = MutableStateFlow(false)
     val sinConexion: StateFlow<Boolean> = _sinConexion.asStateFlow()
 
+    private val primerIngreso = PrimerIngresoSinConexion(
+        "Necesitás conexión a Internet para cargar tus dibujos por primera vez."
+    )
     private var cargaJob: Job? = null
 
     init {
@@ -78,9 +82,19 @@ class DibujanteListaViewModel(
             .distinctUntilChanged()
             .flatMapLatest { uid -> if (uid == null) emptyFlow() else obtenerTrabajosDibujanteUseCase(uid) }
 
-        cargaJob = combine(trabajos, _tab) { lista: TrabajosDibujante, tab -> lista to tab }
-            .onEach { (lista, tab) ->
+        cargaJob = combine(trabajos, _tab, conectividadRepository.enLinea) { lista: TrabajosDibujante, tab, enLinea ->
+            Triple(lista, tab, enLinea)
+        }
+            .onEach { (lista, tab, enLinea) ->
                 _cantidadParaDibujar.value = lista.paraDibujar.size
+                val error = primerIngreso.evaluar(
+                    enLinea = enLinea,
+                    sinDatos = lista.paraDibujar.isEmpty() && lista.entregados.isEmpty()
+                )
+                if (error != null) {
+                    _uiState.value = error
+                    return@onEach
+                }
                 val visibles = when (tab) {
                     TabDibujante.PARA_DIBUJAR -> lista.paraDibujar
                     TabDibujante.ENTREGADOS -> lista.entregados

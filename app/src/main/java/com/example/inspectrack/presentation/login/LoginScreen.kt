@@ -196,7 +196,7 @@ fun LoginContent(
                     .padding(16.dp)
             ) {
                 PrimaryBottomButton(
-                    texto = if (uiState is UiState.Loading) "Ingresando..." else "Ingresar",
+                    texto = if (uiState is UiState.Loading) "Ingresando…" else "Ingresar",
                     enabled = uiState !is UiState.Loading,
                     onClick = onIngresar
                 )
@@ -249,7 +249,7 @@ fun LoginContent(
                 )
 
                 Text(
-                    text = "Gestión de Inspecciones",
+                    text = "Gestión de inspecciones",
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

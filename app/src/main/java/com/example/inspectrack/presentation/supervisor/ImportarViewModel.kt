@@ -81,6 +81,10 @@ class ImportarViewModel(
     private val _asignando = MutableStateFlow(false)
     val asignando: StateFlow<Boolean> = _asignando.asStateFlow()
 
+    /** true = el último trabajo se asignó sin conexión: Firestore lo envía cuando vuelva. */
+    private val _asignadoSinConexion = MutableStateFlow(false)
+    val asignadoSinConexion: StateFlow<Boolean> = _asignadoSinConexion.asStateFlow()
+
     init {
         conectividadRepository.enLinea
             .onEach { enLinea ->
@@ -188,6 +192,7 @@ class ImportarViewModel(
                 )
 
                 asignarTrabajoUseCase(trabajo, inspectorId)
+                _asignadoSinConexion.value = _sinConexion.value
                 _trabajoAsignado.value = trabajo
                 _step.value = PasoImportacion.EXACTO_ASIGNADO
             } finally {
@@ -199,6 +204,7 @@ class ImportarViewModel(
     fun importarOtro() {
         _segenLeido.value = null
         _trabajoAsignado.value = null
+        _asignadoSinConexion.value = false
         _camposManuales.value = CamposManuales()
         _step.value = PasoImportacion.SELECCIONAR_ARCHIVO
     }

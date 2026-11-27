@@ -34,6 +34,12 @@ fun Veredicto.color(): Color = when (this) {
     Veredicto.RECHAZADO -> StatusVencidoRed
 }
 
+/** Texto para mostrar del veredicto (no el nombre interno del enum). */
+fun Veredicto.texto(): String = when (this) {
+    Veredicto.APROBADO -> "Aprobado"
+    Veredicto.RECHAZADO -> "Rechazado"
+}
+
 /** Chip "Aprobado" (verde) o "Rechazado" (rojo), con ícono. Lo usan la Lista y el Detalle. */
 @Composable
 fun VeredictoChip(
@@ -41,8 +47,8 @@ fun VeredictoChip(
     modifier: Modifier = Modifier
 ) {
     val (fondo, icono, texto) = when (veredicto) {
-        Veredicto.APROBADO -> Triple(StatusEnPlazoContainer, Icons.Default.CheckCircle, "Aprobado")
-        Veredicto.RECHAZADO -> Triple(StatusVencidoContainer, Icons.Default.Cancel, "Rechazado")
+        Veredicto.APROBADO -> Triple(StatusEnPlazoContainer, Icons.Default.CheckCircle, veredicto.texto())
+        Veredicto.RECHAZADO -> Triple(StatusVencidoContainer, Icons.Default.Cancel, veredicto.texto())
     }
     val color = veredicto.color()
 
