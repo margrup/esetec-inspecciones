@@ -13,8 +13,8 @@ import androidx.compose.ui.unit.dp
 import com.example.inspectrack.presentation.theme.InspecTrackTheme
 
 /**
- * Se muestra al cerrar sesión con [cantidad] inspecciones (o entregas de dibujo, si
- * [sonEntregasDeDibujo]) todavía sin enviar al servidor.
+ * Confirmación al cerrar sesión. Si quedan [cantidad] inspecciones (o entregas de dibujo, si
+ * [sonEntregasDeDibujo]) sin enviar al servidor, además avisa que no se van a enviar.
  */
 @Composable
 fun ConfirmarCerrarSesionDialog(
@@ -29,16 +29,17 @@ fun ConfirmarCerrarSesionDialog(
         cantidad == 1 -> "1 inspección"
         else -> "$cantidad inspecciones"
     }
+    val texto = if (cantidad > 0) {
+        "Tenés $pendientes sin enviar. Si cerrás sesión ahora no se van a enviar " +
+            "hasta que vuelvas a entrar. ¿Cerrar sesión igual?"
+    } else {
+        "Para volver a usar la app vas a tener que ingresar de nuevo."
+    }
 
     AlertDialog(
         onDismissRequest = onCancelar,
         title = { Text("¿Cerrar sesión?", fontWeight = FontWeight.Bold) },
-        text = {
-            Text(
-                "Tenés $pendientes sin enviar. Si cerrás sesión ahora no se van a enviar " +
-                    "hasta que vuelvas a entrar. ¿Cerrar sesión igual?"
-            )
-        },
+        text = { Text(texto) },
         confirmButton = {
             TextButton(
                 onClick = onConfirmar,
@@ -63,6 +64,14 @@ fun ConfirmarCerrarSesionDialog(
 fun ConfirmarCerrarSesionDialogPreview() {
     InspecTrackTheme {
         ConfirmarCerrarSesionDialog(cantidad = 2, onConfirmar = {}, onCancelar = {})
+    }
+}
+
+@Preview(showBackground = true, name = "Sin nada pendiente")
+@Composable
+fun ConfirmarCerrarSesionDialogSinPendientesPreview() {
+    InspecTrackTheme {
+        ConfirmarCerrarSesionDialog(cantidad = 0, onConfirmar = {}, onCancelar = {})
     }
 }
 

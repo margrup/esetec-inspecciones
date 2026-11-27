@@ -24,6 +24,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.example.inspectrack.presentation.ErrorTipo
+import com.example.inspectrack.presentation.UiState
 import com.example.inspectrack.presentation.theme.InspecTrackTheme
 
 @Composable
@@ -76,6 +78,45 @@ fun StateMessage(
                 Text(text = botonTexto)
             }
         }
+    }
+}
+
+/**
+ * Estado de error de una pantalla de datos: si es el primer ingreso sin conexión pide conexión
+ * (ícono de sin señal); si no, muestra el error con el ícono de error. Los dos con "Reintentar".
+ */
+@Composable
+fun ErrorDeCargaMessage(
+    error: UiState.Error,
+    titulo: String,
+    onReintentar: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    when (error.tipo) {
+        ErrorTipo.PRIMER_INGRESO_SIN_CONEXION -> StateMessage(
+            icono = Icons.Default.WifiOff,
+            titulo = "Primer ingreso sin conexión",
+            texto = error.mensaje,
+            botonTexto = "Reintentar conexión",
+            onClick = onReintentar,
+            modifier = modifier
+        )
+        ErrorTipo.SIN_CONEXION -> StateMessage(
+            icono = Icons.Default.WifiOff,
+            titulo = "Sin conexión",
+            texto = error.mensaje,
+            botonTexto = "Reintentar",
+            onClick = onReintentar,
+            modifier = modifier
+        )
+        ErrorTipo.GENERICO -> StateMessage(
+            icono = Icons.Default.ErrorOutline,
+            titulo = titulo,
+            texto = error.mensaje,
+            botonTexto = "Reintentar",
+            onClick = onReintentar,
+            modifier = modifier
+        )
     }
 }
 

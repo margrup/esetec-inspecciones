@@ -94,6 +94,7 @@ fun ImportarScreen(
     val sinConexion by viewModel.sinConexion.collectAsState()
     val camposManuales by viewModel.camposManuales.collectAsState()
     val asignando by viewModel.asignando.collectAsState()
+    val asignadoSinConexion by viewModel.asignadoSinConexion.collectAsState()
 
     val context = LocalContext.current
     val docxLauncher = rememberLauncherForActivityResult(
@@ -118,6 +119,7 @@ fun ImportarScreen(
         camposManuales = camposManuales,
         onCampoManualChange = viewModel::actualizarCampoManual,
         asignando = asignando,
+        asignadoSinConexion = asignadoSinConexion,
         onElegirArchivo = { docxLauncher.launch(arrayOf("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "*/*")) },
         onUsarSegenEjemplo = if (BuildConfig.DEBUG) {
             {
@@ -126,10 +128,6 @@ fun ImportarScreen(
                     context.assets.open(ARCHIVO_SEGEN_EJEMPLO).use { it.readBytes() }
                 }
             }
-        } else null,
-        // Solo en debug: fuerza la pantalla de archivo inválido.
-        onSimularArchivoInvalido = if (BuildConfig.DEBUG) {
-            { viewModel.procesarArchivo { byteArrayOf() } }
         } else null,
         onSeleccionarInspector = viewModel::seleccionarInspector,
         onAsignarTrabajo = viewModel::asignarTrabajo,
@@ -150,7 +148,6 @@ fun ImportarContent(
     trabajoAsignado: Trabajo?,
     sinConexion: Boolean,
     onElegirArchivo: () -> Unit,
-    onSimularArchivoInvalido: (() -> Unit)?,
     onSeleccionarInspector: (String) -> Unit,
     onUsarSegenEjemplo: (() -> Unit)? = null,
     onAsignarTrabajo: () -> Unit,
@@ -160,7 +157,9 @@ fun ImportarContent(
     modifier: Modifier = Modifier,
     camposManuales: CamposManuales = CamposManuales(),
     onCampoManualChange: (CampoManual, String) -> Unit = { _, _ -> },
-    asignando: Boolean = false
+    asignando: Boolean = false,
+    /** true = se asignó sin conexión: queda encolado hasta que vuelva. */
+    asignadoSinConexion: Boolean = false
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -206,8 +205,7 @@ fun ImportarContent(
                     PasoImportacion.SELECCIONAR_ARCHIVO -> {
                         SeleccionarArchivoPaso(
                             onElegirArchivo = onElegirArchivo,
-                            onUsarSegenEjemplo = onUsarSegenEjemplo,
-                            onSimularArchivoInvalido = onSimularArchivoInvalido
+                            onUsarSegenEjemplo = onUsarSegenEjemplo
                         )
                     }
 
@@ -234,6 +232,7 @@ fun ImportarContent(
                         TrabajoAsignadoPaso(
                             trabajo = trabajoAsignado,
                             listaInspectores = listaInspectores,
+                            asignadoSinConexion = asignadoSinConexion,
                             onImportarOtro = onImportarOtro,
                             onVerPanelClick = onVerPanelClick
                         )
@@ -251,8 +250,7 @@ fun ImportarContent(
 @Composable
 private fun SeleccionarArchivoPaso(
     onElegirArchivo: () -> Unit,
-    onUsarSegenEjemplo: (() -> Unit)?,
-    onSimularArchivoInvalido: (() -> Unit)?
+    onUsarSegenEjemplo: (() -> Unit)?
 ) {
     Column(
         modifier = Modifier
@@ -312,18 +310,6 @@ private fun SeleccionarArchivoPaso(
                 Text("Usar SEGEN de ejemplo")
             }
         }
-
-        if (onSimularArchivoInvalido != null) {
-            Spacer(modifier = Modifier.height(16.dp))
-            OutlinedButton(
-                onClick = onSimularArchivoInvalido,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-            ) {
-                Text("Simular Inválido")
-            }
-        }
     }
 }
 
@@ -345,7 +331,7 @@ private fun LeyendoPaso() {
         Spacer(modifier = Modifier.height(24.dp))
 
         Text(
-            text = "Leyendo el SEGEN...",
+            text = "Leyendo el SEGEN…",
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold
         )
@@ -430,7 +416,7 @@ private fun RevisarDatosPaso(
             CampoItemRow(label = "Servicio", valor = segenLeido.servicio, leido = !segenLeido.camposNoLeidos.contains("servicio"))
             CampoItemRow(label = "Tipo de pedido", valor = segenLeido.tipoPedido, leido = !segenLeido.camposNoLeidos.contains("tipoPedido"))
             CampoItemRow(label = "Cliente", valor = segenLeido.cliente, leido = !segenLeido.camposNoLeidos.contains("cliente"))
-            CampoItemRow(label = "Nº de cliente", valor = segenLeido.nroCliente, leido = !segenLeido.camposNoLeidos.contains("nroCliente"))
+            CampoItemRow(label = "N° de cliente", valor = segenLeido.nroCliente, leido = !segenLeido.camposNoLeidos.contains("nroCliente"))
 
             val telefonoLeido = !segenLeido.camposNoLeidos.contains("telefonos") && !segenLeido.telefonos.isNullOrEmpty()
             if (telefonoLeido) {
@@ -469,7 +455,14 @@ private fun RevisarDatosPaso(
             var dropdownExpanded by remember { mutableStateOf(false) }
             val nombreInspectorActual = listaInspectores.find { it.first == inspectorSeleccionado }?.second ?: "Seleccionar inspector"
 
-            Box {
+            // Sin inspectores (no se pudieron leer, por ejemplo sin conexión) no hay a quién asignar.
+            if (listaInspectores.isEmpty()) {
+                Text(
+                    text = "No hay inspectores disponibles; revisá la conexión.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error
+                )
+            } else Box {
                 OutlinedButton(
                     onClick = { dropdownExpanded = true },
                     modifier = Modifier
@@ -685,6 +678,7 @@ private fun CampoItemRow(
 private fun TrabajoAsignadoPaso(
     trabajo: Trabajo?,
     listaInspectores: List<Pair<String, String>>,
+    asignadoSinConexion: Boolean,
     onImportarOtro: () -> Unit,
     onVerPanelClick: () -> Unit
 ) {
@@ -728,6 +722,18 @@ private fun TrabajoAsignadoPaso(
                 text = "PIT ${trabajo.nroPit} · ${trabajo.direccion}",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+        }
+
+        // Firestore lo dejó encolado: el inspector lo va a recibir cuando el celular tenga conexión.
+        if (asignadoSinConexion) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = "Estás sin conexión. Se va a enviar cuando vuelva la conexión.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = StatusVenceProntoAmber,
+                fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center
             )
         }
@@ -821,7 +827,6 @@ fun ImportarScreenSeleccionarArchivoPreview() {
             trabajoAsignado = null,
             sinConexion = false,
             onElegirArchivo = {},
-            onSimularArchivoInvalido = {},
             onSeleccionarInspector = {},
             onAsignarTrabajo = {},
             onImportarOtro = {},
@@ -843,7 +848,6 @@ fun ImportarScreenLeyendoPreview() {
             trabajoAsignado = null,
             sinConexion = false,
             onElegirArchivo = {},
-            onSimularArchivoInvalido = {},
             onSeleccionarInspector = {},
             onAsignarTrabajo = {},
             onImportarOtro = {},
@@ -882,7 +886,6 @@ fun ImportarScreenRevisarDatosPreview() {
             trabajoAsignado = null,
             sinConexion = false,
             onElegirArchivo = {},
-            onSimularArchivoInvalido = {},
             onSeleccionarInspector = {},
             onAsignarTrabajo = {},
             onImportarOtro = {},
@@ -924,7 +927,6 @@ fun ImportarScreenTrabajoAsignadoPreview() {
             trabajoAsignado = trabajo,
             sinConexion = false,
             onElegirArchivo = {},
-            onSimularArchivoInvalido = {},
             onSeleccionarInspector = {},
             onAsignarTrabajo = {},
             onImportarOtro = {},
@@ -946,7 +948,6 @@ fun ImportarScreenArchivoInvalidoPreview() {
             trabajoAsignado = null,
             sinConexion = false,
             onElegirArchivo = {},
-            onSimularArchivoInvalido = {},
             onSeleccionarInspector = {},
             onAsignarTrabajo = {},
             onImportarOtro = {},

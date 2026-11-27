@@ -9,8 +9,10 @@ import com.example.inspectrack.domain.repository.ConectividadRepository
 import com.example.inspectrack.domain.repository.ResultadoRepository
 import com.example.inspectrack.domain.repository.TrabajoRepository
 import com.example.inspectrack.domain.usecase.VerHistorialUseCase
+import com.example.inspectrack.presentation.ErrorTipo
 import com.example.inspectrack.presentation.UiState
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -58,7 +60,17 @@ class DetalleViewModel(
             _uiState.value = UiState.Loading
             val trabajo = trabajoRepository.obtener(trabajoId)
             if (trabajo == null) {
-                _uiState.value = UiState.Error("No se encontró el trabajo especificado")
+                // Sin conexión, null casi siempre es que el trabajo nunca se guardó en el celular.
+                val enLinea = conectividadRepository.enLinea.first()
+                _uiState.value = if (enLinea) {
+                    UiState.Error("No se encontró el trabajo.")
+                } else {
+                    UiState.Error(
+                        mensaje = "Este trabajo todavía no está guardado en el celular. " +
+                            "Necesitás conexión a Internet para verlo.",
+                        tipo = ErrorTipo.SIN_CONEXION
+                    )
+                }
                 return@launch
             }
 

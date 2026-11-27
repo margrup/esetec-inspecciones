@@ -102,7 +102,7 @@ fun JobCard(
 
                 // PIT y Tipo de Pedido / Servicio
                 Text(
-                    text = "PIT: ${trabajo.nroPit} · ${trabajo.servicio} (${trabajo.tipoPedido})",
+                    text = lineaPitServicio(trabajo, conTipoPedido = true),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

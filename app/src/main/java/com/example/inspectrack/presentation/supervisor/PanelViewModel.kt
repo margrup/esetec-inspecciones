@@ -16,6 +16,7 @@ import com.example.inspectrack.domain.repository.TrabajoRepository
 import com.example.inspectrack.domain.usecase.CambiarDibujanteUseCase
 import com.example.inspectrack.domain.usecase.CancelarDerivacionUseCase
 import com.example.inspectrack.domain.usecase.DerivarADibujoUseCase
+import com.example.inspectrack.presentation.PrimerIngresoSinConexion
 import com.example.inspectrack.presentation.UiState
 import com.example.inspectrack.presentation.errorDeCarga
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -84,7 +85,8 @@ class PanelViewModel(
     private val _sinConexion = MutableStateFlow(false)
     val sinConexion: StateFlow<Boolean> = _sinConexion.asStateFlow()
 
-    private val _zonaSupervisor = MutableStateFlow("CAPITAL")
+    /** Zona para mostrar ("Capital", "Provincia"). Vacía hasta que se conoce el usuario. */
+    private val _zonaSupervisor = MutableStateFlow("")
     val zonaSupervisor: StateFlow<String> = _zonaSupervisor.asStateFlow()
 
     private val _contadorPendientes = MutableStateFlow(0)
@@ -113,6 +115,12 @@ class PanelViewModel(
     private val _mensaje = MutableStateFlow<String?>(null)
     val mensaje: StateFlow<String?> = _mensaje.asStateFlow()
 
+    // Antes del init: cargarPanel() los usa y las propiedades se inicializan en orden.
+    private var cargaJob: Job? = null
+    private val primerIngreso = PrimerIngresoSinConexion(
+        "Necesitás conexión a Internet para cargar los trabajos de tu zona por primera vez."
+    )
+
     init {
         observarUsuarioYConectividad()
     }
@@ -122,7 +130,7 @@ class PanelViewModel(
         authRepository.usuarioActual
             .onEach { usuario ->
                 if (usuario != null) {
-                    _zonaSupervisor.value = usuario.zona.name
+                    _zonaSupervisor.value = usuario.zona.name.lowercase().replaceFirstChar { it.uppercase() }
                 }
             }.launchIn(viewModelScope)
 
@@ -146,8 +154,6 @@ class PanelViewModel(
         cargarPanel()
     }
 
-    private var cargaJob: Job? = null
-
     /** Escucha los trabajos y aplica los filtros. Si la lectura falla, muestra el error con "Reintentar". */
     private fun cargarPanel() {
         cargaJob?.cancel()
@@ -155,9 +161,15 @@ class PanelViewModel(
             trabajoRepository.observarTodos(),
             _inspectorFiltro,
             _filtroPorVencer,
-            _listaInspectores
-        ) { trabajos, inspectorId, soloPorVencer, _ ->
-            actualizarPanel(trabajos, inspectorId, soloPorVencer)
+            _listaInspectores,
+            conectividadRepository.enLinea
+        ) { trabajos, inspectorId, soloPorVencer, _, enLinea ->
+            val error = primerIngreso.evaluar(enLinea, sinDatos = trabajos.isEmpty())
+            if (error != null) {
+                _uiState.value = error
+            } else {
+                actualizarPanel(trabajos, inspectorId, soloPorVencer)
+            }
         }
             .catch { e -> _uiState.value = errorDeCarga(e, "No se pudieron cargar los trabajos del panel.") }
             .launchIn(viewModelScope)
@@ -194,6 +206,11 @@ class PanelViewModel(
 
     fun toggleFiltroPorVencer() {
         _filtroPorVencer.value = !_filtroPorVencer.value
+    }
+
+    fun quitarFiltros() {
+        _inspectorFiltro.value = null
+        _filtroPorVencer.value = false
     }
 
     fun reintentar() {

@@ -2,7 +2,9 @@ package com.example.inspectrack.presentation
 
 enum class ErrorTipo {
     GENERICO,
-    PRIMER_INGRESO_SIN_CONEXION
+    PRIMER_INGRESO_SIN_CONEXION,
+    /** Falta un dato que no está guardado en el celular y hace falta conexión para traerlo. */
+    SIN_CONEXION
 }
 
 sealed interface UiState<out T> {

@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -45,7 +44,9 @@ import com.example.inspectrack.domain.model.urgencia
 import com.example.inspectrack.presentation.UiState
 import com.example.inspectrack.presentation.components.ConnectivityBanner
 import com.example.inspectrack.presentation.components.SkeletonCard
+import com.example.inspectrack.presentation.components.ErrorDeCargaMessage
 import com.example.inspectrack.presentation.components.StateMessage
+import com.example.inspectrack.presentation.components.lineaPitServicio
 import com.example.inspectrack.presentation.components.UrgencyChip
 import com.example.inspectrack.presentation.theme.InspecTrackTheme
 import com.example.inspectrack.presentation.theme.PrimaryBlue
@@ -195,12 +196,10 @@ fun DibujanteListaContent(
                         StateMessage(icono = Icons.Default.Inbox, titulo = titulo, texto = texto)
                     }
 
-                    is UiState.Error -> StateMessage(
-                        icono = Icons.Default.ErrorOutline,
+                    is UiState.Error -> ErrorDeCargaMessage(
+                        error = uiState,
                         titulo = "Error al cargar tus dibujos",
-                        texto = uiState.mensaje,
-                        botonTexto = "Reintentar",
-                        onClick = onReintentar
+                        onReintentar = onReintentar
                     )
 
                     is UiState.Content -> LazyColumn(
@@ -249,7 +248,7 @@ private fun DibujoCard(trabajo: Trabajo, onClick: () -> Unit) {
                 }
             }
             Text(
-                text = "PIT ${trabajo.nroPit} · ${trabajo.servicio}",
+                text = lineaPitServicio(trabajo),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.inspectrack.domain.model.Foto
 import com.example.inspectrack.domain.model.Resultado
 import com.example.inspectrack.domain.model.Trabajo
+import com.example.inspectrack.domain.model.Usuario
 import com.example.inspectrack.domain.model.Veredicto
 import com.example.inspectrack.domain.model.puedeConfirmar
 import com.example.inspectrack.domain.repository.AuthRepository
@@ -17,6 +18,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
@@ -64,8 +66,16 @@ class RegistrarViewModel(
     /** Archivo temporal que la cámara está escribiendo en este momento. */
     private var rutaCamaraPendiente: String? = null
 
-    private var inspectorIdActual: String = "insp1"
-    private var inspectorNombreActual: String? = null
+    /** Error del último envío (se muestra en el resumen). */
+    private val _errorEnvio = MutableStateFlow<String?>(null)
+    val errorEnvio: StateFlow<String?> = _errorEnvio.asStateFlow()
+
+    /** true = el resultado se registró sin conexión (queda en el celular hasta que vuelva). */
+    private val _enviadoSinConexion = MutableStateFlow(false)
+    val enviadoSinConexion: StateFlow<Boolean> = _enviadoSinConexion.asStateFlow()
+
+    /** Inspector logueado. null hasta que se conoce (no se inventa un id por defecto). */
+    private var inspectorActual: Usuario? = null
 
     init {
         observarUsuarioYConectividad()
@@ -74,12 +84,9 @@ class RegistrarViewModel(
 
     private fun observarUsuarioYConectividad() {
         authRepository.usuarioActual
-            .onEach { usuario ->
-                if (usuario != null) {
-                    inspectorIdActual = usuario.id
-                    inspectorNombreActual = usuario.nombre
-                }
-            }.launchIn(viewModelScope)
+            .filterNotNull()
+            .onEach { usuario -> inspectorActual = usuario }
+            .launchIn(viewModelScope)
 
         conectividadRepository.enLinea
             .onEach { enLinea ->
@@ -171,26 +178,49 @@ class RegistrarViewModel(
     }
 
     fun cerrarResumen() {
+        if (_isSubmitting.value) return
+        _errorEnvio.value = null
         _mostrarResumen.value = false
     }
 
     fun confirmarYEnviar() {
+        if (_isSubmitting.value) return
         val ver = _veredicto.value ?: return
+        val inspector = inspectorActual
+        if (inspector == null) {
+            _errorEnvio.value = "No se pudo identificar tu usuario. Volvé a ingresar e intentá de nuevo."
+            return
+        }
         viewModelScope.launch {
             _isSubmitting.value = true
-            val res = registrarResultadoUseCase(
-                trabajoId = trabajoId,
-                inspectorId = inspectorIdActual,
-                veredicto = ver,
-                observaciones = _observaciones.value,
-                fotos = _fotos.value,
-                inspectorNombre = inspectorNombreActual
-            )
-            _isSubmitting.value = false
-            if (res.isSuccess) {
-                _resultadoExitoso.value = res.getOrNull()
-                _mostrarResumen.value = false
+            _errorEnvio.value = null
+            val sinConexionAlEnviar = _sinConexion.value
+            val res = try {
+                registrarResultadoUseCase(
+                    trabajoId = trabajoId,
+                    inspectorId = inspector.id,
+                    veredicto = ver,
+                    observaciones = _observaciones.value,
+                    fotos = _fotos.value,
+                    inspectorNombre = inspector.nombre
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "No se pudo registrar el resultado", e)
+                Result.failure(e)
+            } finally {
+                _isSubmitting.value = false
             }
+            res
+                .onSuccess {
+                    _enviadoSinConexion.value = sinConexionAlEnviar
+                    _resultadoExitoso.value = it
+                    _mostrarResumen.value = false
+                }
+                .onFailure {
+                    _errorEnvio.value = "No se pudo enviar el resultado. Intentá de nuevo."
+                }
         }
     }
 
