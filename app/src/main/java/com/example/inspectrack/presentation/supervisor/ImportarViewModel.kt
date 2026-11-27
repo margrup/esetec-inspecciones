@@ -1,5 +1,6 @@
 package com.example.inspectrack.presentation.supervisor
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.inspectrack.domain.model.EstadoTrabajo
@@ -10,12 +11,15 @@ import com.example.inspectrack.domain.repository.ConectividadRepository
 import com.example.inspectrack.domain.repository.TrabajoRepository
 import com.example.inspectrack.domain.usecase.AsignarTrabajoUseCase
 import com.example.inspectrack.domain.usecase.ImportarSegenUseCase
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 
@@ -26,6 +30,23 @@ enum class PasoImportacion {
     EXACTO_ASIGNADO,
     ERROR_ARCHIVO_INVALIDO
 }
+
+/** Campos que el supervisor completa a mano cuando el SEGEN no los trae. */
+enum class CampoManual { PIT, DIRECCION, TELEFONO }
+
+data class CamposManuales(
+    val pit: String = "",
+    val direccion: String = "",
+    val telefono: String = ""
+)
+
+/** PIT leído del SEGEN o, si no vino, el escrito a mano. null = falta (no se puede asignar). */
+fun pitFinal(leido: SegenLeido, campos: CamposManuales): String? =
+    leido.nroPit?.takeIf { it.isNotBlank() } ?: campos.pit.trim().takeIf { it.isNotBlank() }
+
+/** Dirección leída del SEGEN o, si no vino, la escrita a mano. null = falta (no se puede asignar). */
+fun direccionFinal(leido: SegenLeido, campos: CamposManuales): String? =
+    leido.direccion?.takeIf { it.isNotBlank() } ?: campos.direccion.trim().takeIf { it.isNotBlank() }
 
 class ImportarViewModel(
     private val importarSegenUseCase: ImportarSegenUseCase,
@@ -53,7 +74,12 @@ class ImportarViewModel(
     private val _sinConexion = MutableStateFlow(false)
     val sinConexion: StateFlow<Boolean> = _sinConexion.asStateFlow()
 
-    val campoTelefonoCompletado = MutableStateFlow("")
+    private val _camposManuales = MutableStateFlow(CamposManuales())
+    val camposManuales: StateFlow<CamposManuales> = _camposManuales.asStateFlow()
+
+    /** Mientras se ubica la dirección escrita a mano y se guarda el trabajo. */
+    private val _asignando = MutableStateFlow(false)
+    val asignando: StateFlow<Boolean> = _asignando.asStateFlow()
 
     init {
         conectividadRepository.enLinea
@@ -71,18 +97,27 @@ class ImportarViewModel(
             }.launchIn(viewModelScope)
     }
 
-    fun procesarArchivo(bytes: ByteArray) {
+    /**
+     * Lee el archivo elegido y lo interpreta. [leerBytes] abre el archivo (puede fallar: por ejemplo,
+     * un archivo de Drive sin conexión o un permiso revocado) y se ejecuta fuera del hilo principal.
+     * Si no se puede leer o no es un SEGEN válido, se muestra la pantalla de archivo inválido.
+     */
+    fun procesarArchivo(leerBytes: () -> ByteArray) {
         viewModelScope.launch {
             _step.value = PasoImportacion.LEYENDO
             try {
+                val bytes = withContext(Dispatchers.IO) { leerBytes() }
                 if (bytes.isEmpty()) {
                     _step.value = PasoImportacion.ERROR_ARCHIVO_INVALIDO
                     return@launch
                 }
-                val leido = importarSegenUseCase(bytes)
-                _segenLeido.value = leido
+                _segenLeido.value = importarSegenUseCase(bytes)
+                _camposManuales.value = CamposManuales()
                 _step.value = PasoImportacion.REVISAR_DATOS
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
+                Log.w(TAG, "No se pudo leer el SEGEN", e)
                 _step.value = PasoImportacion.ERROR_ARCHIVO_INVALIDO
             }
         }
@@ -92,69 +127,84 @@ class ImportarViewModel(
         _inspectorSeleccionado.value = id
     }
 
+    fun actualizarCampoManual(campo: CampoManual, valor: String) {
+        _camposManuales.value = when (campo) {
+            CampoManual.PIT -> _camposManuales.value.copy(pit = valor)
+            CampoManual.DIRECCION -> _camposManuales.value.copy(direccion = valor)
+            CampoManual.TELEFONO -> _camposManuales.value.copy(telefono = valor)
+        }
+    }
+
+    /**
+     * Crea el trabajo con lo que se leyó del SEGEN y lo que se completó a mano. No inventa datos:
+     * PIT y dirección son obligatorios (si faltan no se asigna) y lo demás que no se leyó queda vacío.
+     */
     fun asignarTrabajo() {
+        if (_asignando.value) return
         val leido = _segenLeido.value ?: return
         val inspectorId = _inspectorSeleccionado.value ?: return
+        val campos = _camposManuales.value
+        val nroPit = pitFinal(leido, campos) ?: return
+        val direccion = direccionFinal(leido, campos) ?: return
 
-        val telefonosFinales = if (!leido.telefonos.isNullOrEmpty()) {
-            leido.telefonos
-        } else if (campoTelefonoCompletado.value.isNotBlank()) {
-            listOf(campoTelefonoCompletado.value)
-        } else {
-            emptyList()
+        val telefonosFinales = when {
+            !leido.telefonos.isNullOrEmpty() -> leido.telefonos
+            campos.telefono.isNotBlank() -> listOf(campos.telefono.trim())
+            else -> emptyList()
         }
 
-        val trabajo = Trabajo(
-            id = leido.id ?: "segen_${System.currentTimeMillis()}",
-            nroPit = leido.nroPit ?: "2600037890",
-            pitOrigen = leido.pitOrigen,
-            servicio = leido.servicio ?: "Servicio General",
-            tipoPedido = leido.tipoPedido ?: "Inspección",
-            direccion = leido.direccion ?: "Dirección sin especificar",
-            entreCalles = leido.entreCalles,
-            partido = leido.partido ?: "CABA",
-            cliente = leido.cliente ?: "Cliente no informado",
-            nroCliente = leido.nroCliente ?: "-",
-            telefonos = telefonosFinales,
-            representanteTecnico = leido.representanteTecnico,
-            vencimiento = leido.vencimiento ?: Instant.now().plus(3, ChronoUnit.DAYS),
-            estado = EstadoTrabajo.PENDIENTE,
-            inspectorId = inspectorId,
-            // Sin respaldo fijo: si la dirección no se pudo ubicar, el trabajo queda sin marcador en el mapa.
-            latitud = leido.latitud,
-            longitud = leido.longitud
-        )
-
         viewModelScope.launch {
-            asignarTrabajoUseCase(trabajo, inspectorId)
-            _trabajoAsignado.value = trabajo
-            _step.value = PasoImportacion.EXACTO_ASIGNADO
+            _asignando.value = true
+            try {
+                // Si la dirección se escribió a mano, se ubica ahora para que aparezca en el mapa.
+                val ubicado = if (leido.direccion.isNullOrBlank()) {
+                    importarSegenUseCase.ubicar(leido.copy(direccion = direccion))
+                } else {
+                    leido
+                }
+
+                val trabajo = Trabajo(
+                    // Mismo criterio que el lector: el id sale del PIT (si el PIT se escribió a mano, de ese).
+                    id = if (leido.nroPit.isNullOrBlank()) "segen_$nroPit" else leido.id ?: "segen_$nroPit",
+                    nroPit = nroPit,
+                    pitOrigen = leido.pitOrigen,
+                    // Lo que no se leyó queda vacío (igual que un trabajo de Firestore sin ese dato).
+                    servicio = leido.servicio.orEmpty(),
+                    tipoPedido = leido.tipoPedido.orEmpty(),
+                    direccion = direccion,
+                    entreCalles = leido.entreCalles,
+                    partido = leido.partido,
+                    cliente = leido.cliente,
+                    nroCliente = leido.nroCliente,
+                    telefonos = telefonosFinales,
+                    representanteTecnico = leido.representanteTecnico,
+                    // El SEGEN no trae vencimiento: el lector aplica el plazo de 3 días desde la importación.
+                    vencimiento = leido.vencimiento ?: Instant.now().plus(PLAZO_DIAS, ChronoUnit.DAYS),
+                    estado = EstadoTrabajo.PENDIENTE,
+                    inspectorId = inspectorId,
+                    // Si la dirección no se pudo ubicar, el trabajo queda sin marcador en el mapa.
+                    latitud = ubicado.latitud,
+                    longitud = ubicado.longitud
+                )
+
+                asignarTrabajoUseCase(trabajo, inspectorId)
+                _trabajoAsignado.value = trabajo
+                _step.value = PasoImportacion.EXACTO_ASIGNADO
+            } finally {
+                _asignando.value = false
+            }
         }
     }
 
     fun importarOtro() {
         _segenLeido.value = null
         _trabajoAsignado.value = null
-        campoTelefonoCompletado.value = ""
+        _camposManuales.value = CamposManuales()
         _step.value = PasoImportacion.SELECCIONAR_ARCHIVO
     }
 
-    fun cargarAMano() {
-        val dummyLeido = SegenLeido(
-            id = "segen_manual_${System.currentTimeMillis()}",
-            nroPit = "2600039999",
-            servicio = "Inspección de Obra",
-            tipoPedido = "General",
-            direccion = "Av. Corrientes 1000",
-            partido = "CABA",
-            cliente = "Consorcio Central",
-            vencimiento = Instant.now().plus(2, ChronoUnit.DAYS),
-            estado = EstadoTrabajo.PENDIENTE
-        )
-        viewModelScope.launch {
-            _step.value = PasoImportacion.LEYENDO
-            _segenLeido.value = importarSegenUseCase.ubicar(dummyLeido)
-            _step.value = PasoImportacion.REVISAR_DATOS
-        }
+    private companion object {
+        const val TAG = "InspecTrackSegen"
+        const val PLAZO_DIAS = 3L
     }
 }

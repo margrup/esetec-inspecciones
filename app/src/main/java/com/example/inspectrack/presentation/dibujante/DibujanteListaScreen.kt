@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -75,6 +76,7 @@ fun DibujanteListaScreen(
         onTabSelected = viewModel::seleccionarTab,
         onTrabajoClick = onTrabajoClick,
         onPerfilClick = onPerfilClick,
+        onReintentar = viewModel::reintentar,
         modifier = modifier
     )
 }
@@ -90,7 +92,8 @@ fun DibujanteListaContent(
     onTabSelected: (TabDibujante) -> Unit,
     onTrabajoClick: (String) -> Unit,
     onPerfilClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onReintentar: () -> Unit = {}
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -193,9 +196,11 @@ fun DibujanteListaContent(
                     }
 
                     is UiState.Error -> StateMessage(
-                        icono = Icons.Default.Inbox,
+                        icono = Icons.Default.ErrorOutline,
                         titulo = "Error al cargar tus dibujos",
-                        texto = uiState.mensaje
+                        texto = uiState.mensaje,
+                        botonTexto = "Reintentar",
+                        onClick = onReintentar
                     )
 
                     is UiState.Content -> LazyColumn(

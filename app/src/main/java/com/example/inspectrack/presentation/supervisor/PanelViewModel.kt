@@ -17,10 +17,13 @@ import com.example.inspectrack.domain.usecase.CambiarDibujanteUseCase
 import com.example.inspectrack.domain.usecase.CancelarDerivacionUseCase
 import com.example.inspectrack.domain.usecase.DerivarADibujoUseCase
 import com.example.inspectrack.presentation.UiState
+import com.example.inspectrack.presentation.errorDeCarga
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.firstOrNull
@@ -140,14 +143,24 @@ class PanelViewModel(
                 _sinConexion.value = !enLinea
             }.launchIn(viewModelScope)
 
-        combine(
+        cargarPanel()
+    }
+
+    private var cargaJob: Job? = null
+
+    /** Escucha los trabajos y aplica los filtros. Si la lectura falla, muestra el error con "Reintentar". */
+    private fun cargarPanel() {
+        cargaJob?.cancel()
+        cargaJob = combine(
             trabajoRepository.observarTodos(),
             _inspectorFiltro,
             _filtroPorVencer,
             _listaInspectores
         ) { trabajos, inspectorId, soloPorVencer, _ ->
             actualizarPanel(trabajos, inspectorId, soloPorVencer)
-        }.launchIn(viewModelScope)
+        }
+            .catch { e -> _uiState.value = errorDeCarga(e, "No se pudieron cargar los trabajos del panel.") }
+            .launchIn(viewModelScope)
     }
 
     fun derivarADibujo(trabajoId: String, dibujante: Usuario) {
@@ -185,10 +198,7 @@ class PanelViewModel(
 
     fun reintentar() {
         _uiState.value = UiState.Loading
-        viewModelScope.launch {
-            val trabajos = trabajoRepository.observarTodos().firstOrNull() ?: emptyList()
-            actualizarPanel(trabajos, _inspectorFiltro.value, _filtroPorVencer.value)
-        }
+        cargarPanel()
     }
 
     private suspend fun actualizarPanel(

@@ -1,5 +1,6 @@
 package com.example.inspectrack.presentation.inspector
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -36,12 +37,16 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -67,6 +72,7 @@ import com.example.inspectrack.presentation.components.UrgencyChip
 import com.example.inspectrack.presentation.components.VeredictoChip
 import com.example.inspectrack.presentation.theme.InspecTrackTheme
 import com.example.inspectrack.presentation.theme.PrimaryBlue
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -102,11 +108,16 @@ fun DetalleContent(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    // Avisos de "Cómo llegar" / "Llamar" cuando no hay una app que los pueda abrir.
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val avisar: (String) -> Unit = { mensaje -> scope.launch { snackbarHostState.showSnackbar(mensaje) } }
 
     val trabajoActual = (uiState as? UiState.Content)?.data?.trabajo
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
@@ -300,13 +311,16 @@ fun DetalleContent(
                                     ) {
                                         OutlinedButton(
                                             onClick = {
-                                                abrirMapa(
+                                                val abierto = abrirMapa(
                                                     context = context,
                                                     latitud = trabajo.latitud,
                                                     longitud = trabajo.longitud,
                                                     direccion = trabajo.direccion,
                                                     partido = trabajo.partido
                                                 )
+                                                if (!abierto) {
+                                                    avisar("No hay una app de mapas instalada. Buscá la dirección a mano: ${trabajo.direccion}.")
+                                                }
                                             },
                                             modifier = Modifier
                                                 .weight(1f)
@@ -325,7 +339,9 @@ fun DetalleContent(
                                         if (!telefonoPrincipal.isNullOrBlank()) {
                                             OutlinedButton(
                                                 onClick = {
-                                                    llamarTelefono(context, telefonoPrincipal)
+                                                    if (!llamarTelefono(context, telefonoPrincipal)) {
+                                                        avisar("Este dispositivo no puede hacer llamadas. Llamá desde otro teléfono al $telefonoPrincipal.")
+                                                    }
                                                 },
                                                 modifier = Modifier
                                                     .weight(1f)
@@ -523,20 +539,27 @@ private val FORMATO_FECHA: DateTimeFormatter =
 
 private fun formatearFecha(fecha: Instant): String = FORMATO_FECHA.format(fecha)
 
-private fun abrirMapa(context: Context, latitud: Double?, longitud: Double?, direccion: String, partido: String?) {
+/** Abre la app de mapas en la dirección. Devuelve false si no hay ninguna app que pueda abrirla. */
+private fun abrirMapa(context: Context, latitud: Double?, longitud: Double?, direccion: String, partido: String?): Boolean {
     val uri = if (latitud != null && longitud != null) {
         "geo:$latitud,$longitud?q=$latitud,$longitud(${Uri.encode(direccion)})".toUri()
     } else {
         // Sin coordenadas: Maps busca la dirección en texto, con partido y provincia para que no sea ambigua.
         "geo:0,0?q=${Uri.encode(armarConsultaGeocodificacion(direccion, partido))}".toUri()
     }
-    val intent = Intent(Intent.ACTION_VIEW, uri)
-    context.startActivity(intent)
+    return abrirIntent(context, Intent(Intent.ACTION_VIEW, uri))
 }
 
-private fun llamarTelefono(context: Context, telefono: String) {
-    val intent = Intent(Intent.ACTION_DIAL, "tel:$telefono".toUri())
+/** Abre el marcador con el número. Devuelve false si el dispositivo no tiene app de teléfono. */
+private fun llamarTelefono(context: Context, telefono: String): Boolean =
+    abrirIntent(context, Intent(Intent.ACTION_DIAL, "tel:$telefono".toUri()))
+
+/** startActivity sin cerrar la app si no hay quien abra el intent (tablet, emulador sin Maps, etc.). */
+private fun abrirIntent(context: Context, intent: Intent): Boolean = try {
     context.startActivity(intent)
+    true
+} catch (_: ActivityNotFoundException) {
+    false
 }
 
 // PREVIEWS

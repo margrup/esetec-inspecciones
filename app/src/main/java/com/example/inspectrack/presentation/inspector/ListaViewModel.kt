@@ -10,7 +10,9 @@ import com.example.inspectrack.domain.usecase.ObtenerTrabajosCompletadosUseCase
 import com.example.inspectrack.domain.usecase.ObtenerTrabajosPriorizadosUseCase
 import com.example.inspectrack.presentation.ErrorTipo
 import com.example.inspectrack.presentation.UiState
+import com.example.inspectrack.presentation.errorDeCarga
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -124,6 +126,9 @@ class ListaViewModel(
                     }
                     esPrimerIngreso = false
                 }
-            }.launchIn(viewModelScope)
+            }
+            // Error de Firestore (por ejemplo, lectura rechazada): pantalla de error con "Reintentar".
+            .catch { e -> _uiState.value = errorDeCarga(e, "No se pudieron cargar tus trabajos.") }
+            .launchIn(viewModelScope)
     }
 }

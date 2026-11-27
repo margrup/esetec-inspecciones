@@ -7,6 +7,7 @@ import com.example.inspectrack.domain.repository.AuthRepository
 import com.example.inspectrack.domain.repository.ConectividadRepository
 import com.example.inspectrack.domain.usecase.ObtenerTrabajosPriorizadosUseCase
 import com.example.inspectrack.presentation.UiState
+import com.example.inspectrack.presentation.errorDeCarga
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -89,11 +90,8 @@ class MapaViewModel(
                     _trabajoSeleccionado.value = conUbicacion.find { it.id == seleccionado.id }
                 }
             }
-            .catch { e ->
-                _uiState.value = UiState.Error(
-                    mensaje = e.message ?: "No se pudieron cargar los trabajos del mapa."
-                )
-            }
+            // Error de Firestore (por ejemplo, lectura rechazada): pantalla de error con "Reintentar".
+            .catch { e -> _uiState.value = errorDeCarga(e, "No se pudieron cargar los trabajos del mapa.") }
             .launchIn(viewModelScope)
     }
 }
