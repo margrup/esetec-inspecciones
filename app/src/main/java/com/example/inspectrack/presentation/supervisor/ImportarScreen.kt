@@ -3,7 +3,9 @@ package com.example.inspectrack.presentation.supervisor
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -89,15 +92,19 @@ fun ImportarScreen(
     val listaInspectores by viewModel.listaInspectores.collectAsState()
     val trabajoAsignado by viewModel.trabajoAsignado.collectAsState()
     val sinConexion by viewModel.sinConexion.collectAsState()
-    val campoTelefono by viewModel.campoTelefonoCompletado.collectAsState()
+    val camposManuales by viewModel.camposManuales.collectAsState()
+    val asignando by viewModel.asignando.collectAsState()
 
     val context = LocalContext.current
     val docxLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null) {
-            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: byteArrayOf()
-            viewModel.procesarArchivo(bytes)
+            // Se lee en el ViewModel, fuera del hilo principal. Si falla, va a "archivo inválido".
+            viewModel.procesarArchivo {
+                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: error("No se pudo abrir el archivo")
+            }
         }
     }
 
@@ -108,26 +115,25 @@ fun ImportarScreen(
         listaInspectores = listaInspectores,
         trabajoAsignado = trabajoAsignado,
         sinConexion = sinConexion,
-        campoTelefono = campoTelefono,
-        onCampoTelefonoChange = { viewModel.campoTelefonoCompletado.value = it },
+        camposManuales = camposManuales,
+        onCampoManualChange = viewModel::actualizarCampoManual,
+        asignando = asignando,
         onElegirArchivo = { docxLauncher.launch(arrayOf("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "*/*")) },
         onUsarSegenEjemplo = if (BuildConfig.DEBUG) {
             {
                 // Solo en debug: lee el .docx de ejemplo empaquetado en assets, sin pasar por el selector.
-                val bytes = runCatching {
+                viewModel.procesarArchivo {
                     context.assets.open(ARCHIVO_SEGEN_EJEMPLO).use { it.readBytes() }
-                }.getOrDefault(byteArrayOf())
-                viewModel.procesarArchivo(bytes)
+                }
             }
         } else null,
         // Solo en debug: fuerza la pantalla de archivo inválido.
         onSimularArchivoInvalido = if (BuildConfig.DEBUG) {
-            { viewModel.procesarArchivo(byteArrayOf()) }
+            { viewModel.procesarArchivo { byteArrayOf() } }
         } else null,
         onSeleccionarInspector = viewModel::seleccionarInspector,
         onAsignarTrabajo = viewModel::asignarTrabajo,
         onImportarOtro = viewModel::importarOtro,
-        onCargarAMano = viewModel::cargarAMano,
         onBackClick = onBackClick,
         onVerPanelClick = onVerPanelClick,
         modifier = modifier
@@ -143,18 +149,18 @@ fun ImportarContent(
     listaInspectores: List<Pair<String, String>>,
     trabajoAsignado: Trabajo?,
     sinConexion: Boolean,
-    campoTelefono: String,
-    onCampoTelefonoChange: (String) -> Unit,
     onElegirArchivo: () -> Unit,
     onSimularArchivoInvalido: (() -> Unit)?,
     onSeleccionarInspector: (String) -> Unit,
     onUsarSegenEjemplo: (() -> Unit)? = null,
     onAsignarTrabajo: () -> Unit,
     onImportarOtro: () -> Unit,
-    onCargarAMano: () -> Unit,
     onBackClick: () -> Unit,
     onVerPanelClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    camposManuales: CamposManuales = CamposManuales(),
+    onCampoManualChange: (CampoManual, String) -> Unit = { _, _ -> },
+    asignando: Boolean = false
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -215,8 +221,9 @@ fun ImportarContent(
                                 segenLeido = segenLeido,
                                 inspectorSeleccionado = inspectorSeleccionado,
                                 listaInspectores = listaInspectores,
-                                campoTelefono = campoTelefono,
-                                onCampoTelefonoChange = onCampoTelefonoChange,
+                                camposManuales = camposManuales,
+                                onCampoManualChange = onCampoManualChange,
+                                asignando = asignando,
                                 onSeleccionarInspector = onSeleccionarInspector,
                                 onAsignarTrabajo = onAsignarTrabajo
                             )
@@ -233,10 +240,7 @@ fun ImportarContent(
                     }
 
                     PasoImportacion.ERROR_ARCHIVO_INVALIDO -> {
-                        ArchivoInvalidoPaso(
-                            onElegirOtroArchivo = onElegirArchivo,
-                            onCargarAMano = onCargarAMano
-                        )
+                        ArchivoInvalidoPaso(onElegirOtroArchivo = onElegirArchivo)
                     }
                 }
             }
@@ -361,14 +365,21 @@ private fun RevisarDatosPaso(
     segenLeido: SegenLeido,
     inspectorSeleccionado: String?,
     listaInspectores: List<Pair<String, String>>,
-    campoTelefono: String,
-    onCampoTelefonoChange: (String) -> Unit,
+    camposManuales: CamposManuales,
+    onCampoManualChange: (CampoManual, String) -> Unit,
+    asignando: Boolean,
     onSeleccionarInspector: (String) -> Unit,
     onAsignarTrabajo: () -> Unit
 ) {
     val totalCampos = 10
     val camposFaltantesCount = segenLeido.camposNoLeidos.size
     val camposLeidosCount = totalCampos - camposFaltantesCount
+
+    val direccionLeida = !segenLeido.direccion.isNullOrBlank()
+    val pitLeido = !segenLeido.nroPit.isNullOrBlank()
+    // PIT y dirección son obligatorios: si no se leyeron, hay que escribirlos antes de asignar.
+    val faltanObligatorios = pitFinal(segenLeido, camposManuales) == null ||
+        direccionFinal(segenLeido, camposManuales) == null
 
     Column(
         modifier = Modifier.fillMaxSize()
@@ -389,9 +400,33 @@ private fun RevisarDatosPaso(
                 color = PrimaryBlue
             )
 
-            CampoItemRow(label = "Dirección", valor = segenLeido.direccion, leido = !segenLeido.camposNoLeidos.contains("direccion"))
-            EstadoUbicacionRow(ubicada = segenLeido.latitud != null && segenLeido.longitud != null)
-            CampoItemRow(label = "PIT", valor = segenLeido.nroPit, leido = !segenLeido.camposNoLeidos.contains("nroPit"))
+            if (direccionLeida) {
+                CampoItemRow(label = "Dirección", valor = segenLeido.direccion, leido = true)
+                EstadoUbicacionRow(ubicada = segenLeido.latitud != null && segenLeido.longitud != null)
+            } else {
+                CampoACompletar(
+                    titulo = "Dirección",
+                    valor = camposManuales.direccion,
+                    onValorChange = { onCampoManualChange(CampoManual.DIRECCION, it) },
+                    etiqueta = "Dirección del trabajo",
+                    ejemplo = "Ej. Av. Santa Fe 3200",
+                    obligatorio = true,
+                    ayuda = "Se ubica en el mapa al asignar."
+                )
+            }
+            if (pitLeido) {
+                CampoItemRow(label = "PIT", valor = segenLeido.nroPit, leido = true)
+            } else {
+                CampoACompletar(
+                    titulo = "PIT",
+                    valor = camposManuales.pit,
+                    onValorChange = { onCampoManualChange(CampoManual.PIT, it) },
+                    etiqueta = "Número de PIT",
+                    ejemplo = "Ej. 2600035871",
+                    obligatorio = true,
+                    tecladoNumerico = true
+                )
+            }
             CampoItemRow(label = "Servicio", valor = segenLeido.servicio, leido = !segenLeido.camposNoLeidos.contains("servicio"))
             CampoItemRow(label = "Tipo de pedido", valor = segenLeido.tipoPedido, leido = !segenLeido.camposNoLeidos.contains("tipoPedido"))
             CampoItemRow(label = "Cliente", valor = segenLeido.cliente, leido = !segenLeido.camposNoLeidos.contains("cliente"))
@@ -401,50 +436,15 @@ private fun RevisarDatosPaso(
             if (telefonoLeido) {
                 CampoItemRow(label = "Teléfono", valor = segenLeido.telefonos.joinToString(", "), leido = true)
             } else {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = StatusVenceProntoContainer),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, StatusVenceProntoAmber)
-                ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Teléfono del cliente",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Default.Warning,
-                                    contentDescription = null,
-                                    tint = StatusVenceProntoAmber,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "No se pudo leer · completalo a mano",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = StatusVenceProntoAmber,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        OutlinedTextField(
-                            value = campoTelefono,
-                            onValueChange = onCampoTelefonoChange,
-                            label = { Text("Teléfono de contacto") },
-                            placeholder = { Text("Ej. 1144556677") },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                }
+                CampoACompletar(
+                    titulo = "Teléfono del cliente",
+                    valor = camposManuales.telefono,
+                    onValorChange = { onCampoManualChange(CampoManual.TELEFONO, it) },
+                    etiqueta = "Teléfono de contacto",
+                    ejemplo = "Ej. 1144556677",
+                    obligatorio = false,
+                    tecladoNumerico = true
+                )
             }
 
             CampoItemRow(label = "Representante técnico", valor = segenLeido.representanteTecnico, leido = !segenLeido.camposNoLeidos.contains("representanteTecnico"))
@@ -497,10 +497,89 @@ private fun RevisarDatosPaso(
                 }
             }
 
+            if (faltanObligatorios) {
+                Text(
+                    text = "Completá el PIT y la dirección para poder asignar el trabajo.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+
             PrimaryBottomButton(
-                texto = "Asignar trabajo",
-                enabled = inspectorSeleccionado != null,
+                texto = if (asignando) "Asignando…" else "Asignar trabajo",
+                enabled = inspectorSeleccionado != null && !faltanObligatorios && !asignando,
                 onClick = onAsignarTrabajo
+            )
+        }
+    }
+}
+
+/**
+ * Dato que no se pudo leer del SEGEN y se completa a mano. Si es [obligatorio], el trabajo no se
+ * puede asignar mientras esté vacío.
+ */
+@Composable
+private fun CampoACompletar(
+    titulo: String,
+    valor: String,
+    onValorChange: (String) -> Unit,
+    etiqueta: String,
+    ejemplo: String,
+    obligatorio: Boolean,
+    ayuda: String? = null,
+    tecladoNumerico: Boolean = false
+) {
+    val vacioObligatorio = obligatorio && valor.isBlank()
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = StatusVenceProntoContainer),
+        border = BorderStroke(1.dp, StatusVenceProntoAmber)
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = titulo,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.Warning,
+                        contentDescription = null,
+                        tint = StatusVenceProntoAmber,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "No se pudo leer · completalo a mano",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = StatusVenceProntoAmber,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            OutlinedTextField(
+                value = valor,
+                onValueChange = onValorChange,
+                label = { Text(if (obligatorio) "$etiqueta (obligatorio)" else etiqueta) },
+                placeholder = { Text(ejemplo) },
+                singleLine = true,
+                isError = vacioObligatorio,
+                supportingText = (if (vacioObligatorio) "Obligatorio para asignar el trabajo." else ayuda)
+                    ?.let { texto -> { Text(texto) } },
+                keyboardOptions = if (tecladoNumerico) {
+                    KeyboardOptions(keyboardType = KeyboardType.Number)
+                } else {
+                    KeyboardOptions.Default
+                },
+                modifier = Modifier.fillMaxWidth()
             )
         }
     }
@@ -674,10 +753,7 @@ private fun TrabajoAsignadoPaso(
 }
 
 @Composable
-private fun ArchivoInvalidoPaso(
-    onElegirOtroArchivo: () -> Unit,
-    onCargarAMano: () -> Unit
-) {
+private fun ArchivoInvalidoPaso(onElegirOtroArchivo: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -712,7 +788,7 @@ private fun ArchivoInvalidoPaso(
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = "El archivo seleccionado no corresponde a un documento .docx de SEGEN válido o la estructura no es compatible.",
+            text = "No se pudo abrir el archivo, o no es un documento .docx de SEGEN con una estructura compatible.",
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
@@ -727,17 +803,6 @@ private fun ArchivoInvalidoPaso(
                 .defaultMinSize(minHeight = 48.dp)
         ) {
             Text("Elegir otro archivo")
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        OutlinedButton(
-            onClick = onCargarAMano,
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 48.dp)
-        ) {
-            Text("Cargar a mano")
         }
     }
 }
@@ -755,14 +820,11 @@ fun ImportarScreenSeleccionarArchivoPreview() {
             listaInspectores = emptyList(),
             trabajoAsignado = null,
             sinConexion = false,
-            campoTelefono = "",
-            onCampoTelefonoChange = {},
             onElegirArchivo = {},
             onSimularArchivoInvalido = {},
             onSeleccionarInspector = {},
             onAsignarTrabajo = {},
             onImportarOtro = {},
-            onCargarAMano = {},
             onBackClick = {},
             onVerPanelClick = {}
         )
@@ -780,14 +842,11 @@ fun ImportarScreenLeyendoPreview() {
             listaInspectores = emptyList(),
             trabajoAsignado = null,
             sinConexion = false,
-            campoTelefono = "",
-            onCampoTelefonoChange = {},
             onElegirArchivo = {},
             onSimularArchivoInvalido = {},
             onSeleccionarInspector = {},
             onAsignarTrabajo = {},
             onImportarOtro = {},
-            onCargarAMano = {},
             onBackClick = {},
             onVerPanelClick = {}
         )
@@ -822,14 +881,11 @@ fun ImportarScreenRevisarDatosPreview() {
             listaInspectores = listOf("insp1" to "Juan Pérez"),
             trabajoAsignado = null,
             sinConexion = false,
-            campoTelefono = "",
-            onCampoTelefonoChange = {},
             onElegirArchivo = {},
             onSimularArchivoInvalido = {},
             onSeleccionarInspector = {},
             onAsignarTrabajo = {},
             onImportarOtro = {},
-            onCargarAMano = {},
             onBackClick = {},
             onVerPanelClick = {}
         )
@@ -867,14 +923,11 @@ fun ImportarScreenTrabajoAsignadoPreview() {
             listaInspectores = listOf("insp1" to "Juan Pérez"),
             trabajoAsignado = trabajo,
             sinConexion = false,
-            campoTelefono = "",
-            onCampoTelefonoChange = {},
             onElegirArchivo = {},
             onSimularArchivoInvalido = {},
             onSeleccionarInspector = {},
             onAsignarTrabajo = {},
             onImportarOtro = {},
-            onCargarAMano = {},
             onBackClick = {},
             onVerPanelClick = {}
         )
@@ -892,14 +945,11 @@ fun ImportarScreenArchivoInvalidoPreview() {
             listaInspectores = emptyList(),
             trabajoAsignado = null,
             sinConexion = false,
-            campoTelefono = "",
-            onCampoTelefonoChange = {},
             onElegirArchivo = {},
             onSimularArchivoInvalido = {},
             onSeleccionarInspector = {},
             onAsignarTrabajo = {},
             onImportarOtro = {},
-            onCargarAMano = {},
             onBackClick = {},
             onVerPanelClick = {}
         )

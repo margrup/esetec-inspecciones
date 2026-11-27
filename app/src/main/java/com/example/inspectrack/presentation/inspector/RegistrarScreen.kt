@@ -1,6 +1,7 @@
 package com.example.inspectrack.presentation.inspector
 
 import android.content.ActivityNotFoundException
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -532,6 +533,10 @@ fun ResultadoGuardadoScreen(
     } else {
         Icons.Default.CheckCircle
     }
+
+    // El resultado ya se guardó: "atrás" no vuelve al Detalle (que todavía lo muestra pendiente y
+    // dejaría registrarlo otra vez), sino a la Lista, igual que "Volver a mis trabajos".
+    BackHandler(onBack = onVolverAMisTrabajos)
 
     Scaffold(
         modifier = modifier.fillMaxSize(),

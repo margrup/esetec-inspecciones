@@ -6,6 +6,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.Instant
 
+/**
+ * Los `observar...` emiten la lista en vivo. Si la lectura falla (por ejemplo, el servidor la
+ * rechaza), el Flow termina con una excepción cuyo `message` ya está listo para mostrar al usuario:
+ * quien lo recolecta tiene que atraparla (`catch`) y ofrecer reintentar.
+ */
 interface TrabajoRepository {
     fun observarDelInspector(inspectorId: String): Flow<List<Trabajo>>
     fun observarTodos(): Flow<List<Trabajo>>

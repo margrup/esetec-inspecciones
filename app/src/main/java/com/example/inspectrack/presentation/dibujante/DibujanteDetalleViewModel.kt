@@ -24,7 +24,12 @@ import java.time.Instant
 data class DetalleDibujante(
     val trabajo: Trabajo,
     /** Resultado del inspector (veredicto, observaciones, quién lo hizo y fotos). */
-    val resultado: Resultado? = null
+    val resultado: Resultado? = null,
+    /**
+     * true cuando ya se terminó de buscar el resultado. Distingue "cargando" (false) de
+     * "no se encontró" (true con [resultado] en null).
+     */
+    val resultadoBuscado: Boolean = false
 )
 
 class DibujanteDetalleViewModel(
@@ -74,9 +79,10 @@ class DibujanteDetalleViewModel(
             }
             _uiState.value = UiState.Content(DetalleDibujante(trabajo))
             // Se sigue escuchando: las fotos pueden terminar de subirse mientras está abierto.
+            // Emite null si el resultado no existe o no se pudo leer: ahí se muestra "no se encontró".
             resultadoRepository.observarPorTrabajo(trabajoId).collect { resultado ->
                 val actual = (_uiState.value as? UiState.Content)?.data ?: return@collect
-                _uiState.value = UiState.Content(actual.copy(resultado = resultado))
+                _uiState.value = UiState.Content(actual.copy(resultado = resultado, resultadoBuscado = true))
             }
         }
     }

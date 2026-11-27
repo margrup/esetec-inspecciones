@@ -8,10 +8,13 @@ import com.example.inspectrack.domain.repository.ConectividadRepository
 import com.example.inspectrack.domain.usecase.ObtenerTrabajosDibujanteUseCase
 import com.example.inspectrack.domain.usecase.TrabajosDibujante
 import com.example.inspectrack.presentation.UiState
+import com.example.inspectrack.presentation.errorDeCarga
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
@@ -28,9 +31,9 @@ enum class TabDibujante { PARA_DIBUJAR, ENTREGADOS }
  * exigen) y con la caché persistente sigue mostrando lo último sincronizado sin conexión.
  */
 class DibujanteListaViewModel(
-    authRepository: AuthRepository,
+    private val authRepository: AuthRepository,
     conectividadRepository: ConectividadRepository,
-    obtenerTrabajosDibujanteUseCase: ObtenerTrabajosDibujanteUseCase
+    private val obtenerTrabajosDibujanteUseCase: ObtenerTrabajosDibujanteUseCase
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<UiState<List<Trabajo>>>(UiState.Loading)
@@ -48,19 +51,34 @@ class DibujanteListaViewModel(
     private val _sinConexion = MutableStateFlow(false)
     val sinConexion: StateFlow<Boolean> = _sinConexion.asStateFlow()
 
+    private var cargaJob: Job? = null
+
     init {
         conectividadRepository.enLinea
             .onEach { _sinConexion.value = !it }
             .launchIn(viewModelScope)
+        cargarTrabajos()
+    }
 
-        @OptIn(ExperimentalCoroutinesApi::class)
+    fun seleccionarTab(tab: TabDibujante) {
+        _tab.value = tab
+    }
+
+    fun reintentar() {
+        _uiState.value = UiState.Loading
+        cargarTrabajos()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun cargarTrabajos() {
+        cargaJob?.cancel()
         val trabajos = authRepository.usuarioActual
             .onEach { usuario -> _nombre.value = usuario?.nombre.orEmpty() }
             .map { it?.id }
             .distinctUntilChanged()
             .flatMapLatest { uid -> if (uid == null) emptyFlow() else obtenerTrabajosDibujanteUseCase(uid) }
 
-        combine(trabajos, _tab) { lista: TrabajosDibujante, tab -> lista to tab }
+        cargaJob = combine(trabajos, _tab) { lista: TrabajosDibujante, tab -> lista to tab }
             .onEach { (lista, tab) ->
                 _cantidadParaDibujar.value = lista.paraDibujar.size
                 val visibles = when (tab) {
@@ -69,10 +87,8 @@ class DibujanteListaViewModel(
                 }
                 _uiState.value = if (visibles.isEmpty()) UiState.Empty else UiState.Content(visibles)
             }
+            // Error de Firestore (por ejemplo, lectura rechazada): pantalla de error con "Reintentar".
+            .catch { e -> _uiState.value = errorDeCarga(e, "No se pudieron cargar tus dibujos.") }
             .launchIn(viewModelScope)
-    }
-
-    fun seleccionarTab(tab: TabDibujante) {
-        _tab.value = tab
     }
 }

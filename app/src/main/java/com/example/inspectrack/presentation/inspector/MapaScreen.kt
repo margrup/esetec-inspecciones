@@ -1,23 +1,35 @@
 package com.example.inspectrack.presentation.inspector
 
 import android.Manifest
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Inbox
+import androidx.compose.material.icons.filled.LocationOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -27,6 +39,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -45,7 +58,9 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.example.inspectrack.domain.model.EstadoTrabajo
 import com.example.inspectrack.domain.model.Trabajo
 import com.example.inspectrack.domain.model.Urgencia
@@ -94,25 +109,33 @@ fun MapaScreen(
     val trabajoSeleccionado by viewModel.trabajoSeleccionado.collectAsState()
 
     val context = LocalContext.current
-    var permisoUbicacion by remember {
-        mutableStateOf(
-            PERMISOS_UBICACION.any {
-                ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
-            }
-        )
-    }
-    // Se pide una sola vez por entrada a la pantalla; si lo niegan, el mapa sigue sin "mi ubicación".
+    var permisoUbicacion by remember { mutableStateOf(tienePermisoUbicacion(context)) }
+    // Se pide solo al entrar a la pantalla. Si lo niegan, el mapa sigue andando sin "mi ubicación"
+    // y se muestra un aviso con "Permitir".
     var permisoPedido by rememberSaveable { mutableStateOf(false) }
+    var permisoRechazado by rememberSaveable { mutableStateOf(false) }
+    // "No volver a preguntar": Android ya no muestra el diálogo, hay que ir a los Ajustes de la app.
+    var permisoBloqueado by rememberSaveable { mutableStateOf(false) }
     val launcherPermiso = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { resultado ->
         permisoUbicacion = resultado.values.any { it }
+        permisoRechazado = !permisoUbicacion
+        // Después de un rechazo, si Android ya no "explicaría" el permiso es porque no lo vuelve a pedir.
+        val activity = context.buscarActivity()
+        permisoBloqueado = !permisoUbicacion && activity != null &&
+            PERMISOS_UBICACION.none { ActivityCompat.shouldShowRequestPermissionRationale(activity, it) }
     }
     LaunchedEffect(Unit) {
         if (!permisoUbicacion && !permisoPedido) {
             permisoPedido = true
             launcherPermiso.launch(PERMISOS_UBICACION)
         }
+    }
+    // Al volver de los Ajustes (o de cualquier lado) se revisa si ahora hay permiso.
+    LifecycleResumeEffect(Unit) {
+        permisoUbicacion = tienePermisoUbicacion(context)
+        onPauseOrDispose { }
     }
 
     MapaContent(
@@ -126,8 +149,87 @@ fun MapaScreen(
         onListaClick = onListaClick,
         onPerfilClick = onPerfilClick,
         onReintentar = viewModel::reintentar,
-        modifier = modifier
+        modifier = modifier,
+        sinPermisoUbicacion = permisoRechazado && !permisoUbicacion,
+        permisoBloqueado = permisoBloqueado,
+        onPermitirUbicacion = {
+            if (permisoBloqueado) {
+                abrirAjustesDeLaApp(context)
+            } else {
+                launcherPermiso.launch(PERMISOS_UBICACION)
+            }
+        }
     )
+}
+
+private fun tienePermisoUbicacion(context: Context): Boolean = PERMISOS_UBICACION.any {
+    ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
+}
+
+/** El Context de Compose suele ser la Activity, pero puede venir envuelto. */
+private fun Context.buscarActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.buscarActivity()
+    else -> null
+}
+
+/** Pantalla de información de la app en Ajustes, donde se activan los permisos a mano. */
+private fun abrirAjustesDeLaApp(context: Context) {
+    val intent = Intent(
+        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+        Uri.fromParts("package", context.packageName, null)
+    )
+    try {
+        context.startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+        // Muy raro (Ajustes siempre está); si pasa, el aviso queda visible con la explicación.
+    }
+}
+
+/** Aviso cuando no hay permiso de ubicación: el mapa funciona, pero sin mostrar dónde está el inspector. */
+@Composable
+private fun AvisoPermisoUbicacion(
+    bloqueado: Boolean,
+    onPermitir: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Default.LocationOff,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp)
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Sin permiso de ubicación",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = if (bloqueado) {
+                    "Para ver dónde estás, activá la ubicación en Ajustes › Permisos."
+                } else {
+                    "El mapa no puede mostrar dónde estás."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        TextButton(
+            onClick = onPermitir,
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+        ) {
+            Text("Permitir")
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -144,7 +246,12 @@ fun MapaContent(
     onPerfilClick: () -> Unit,
     onReintentar: () -> Unit,
     modifier: Modifier = Modifier,
-    ahora: Instant = Instant.now()
+    ahora: Instant = Instant.now(),
+    /** true = se rechazó el permiso de ubicación: se muestra el aviso con "Permitir". */
+    sinPermisoUbicacion: Boolean = false,
+    /** true = "no volver a preguntar": "Permitir" lleva a los Ajustes de la app. */
+    permisoBloqueado: Boolean = false,
+    onPermitirUbicacion: () -> Unit = {}
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -184,6 +291,10 @@ fun MapaContent(
         ) {
             if (sinConexion) {
                 ConnectivityBanner()
+            }
+
+            if (sinPermisoUbicacion) {
+                AvisoPermisoUbicacion(bloqueado = permisoBloqueado, onPermitir = onPermitirUbicacion)
             }
 
             Box(
@@ -414,7 +525,9 @@ private fun trabajoDePrueba(id: String, vencimiento: Instant, latitud: Double?, 
 private fun MapaPreview(
     uiState: UiState<MapaUiData>,
     trabajoSeleccionado: Trabajo? = null,
-    sinConexion: Boolean = false
+    sinConexion: Boolean = false,
+    sinPermisoUbicacion: Boolean = false,
+    permisoBloqueado: Boolean = false
 ) {
     InspecTrackTheme {
         MapaContent(
@@ -427,10 +540,27 @@ private fun MapaPreview(
             onVerDetalleClick = {},
             onListaClick = {},
             onPerfilClick = {},
-            onReintentar = {}
+            onReintentar = {},
+            sinPermisoUbicacion = sinPermisoUbicacion,
+            permisoBloqueado = permisoBloqueado
         )
     }
 }
+
+@Preview(showBackground = true, name = "Mapa - Sin permiso de ubicación")
+@Composable
+fun MapaSinPermisoPreview() = MapaPreview(
+    uiState = UiState.Content(MapaUiData(trabajos = emptyList(), sinUbicacion = 0)),
+    sinPermisoUbicacion = true
+)
+
+@Preview(showBackground = true, name = "Mapa - Permiso bloqueado (no volver a preguntar)")
+@Composable
+fun MapaPermisoBloqueadoPreview() = MapaPreview(
+    uiState = UiState.Content(MapaUiData(trabajos = emptyList(), sinUbicacion = 0)),
+    sinPermisoUbicacion = true,
+    permisoBloqueado = true
+)
 
 @Preview(showBackground = true, name = "Mapa - Cargando")
 @Composable

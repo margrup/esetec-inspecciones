@@ -207,7 +207,7 @@ fun ListaContent(
                     is UiState.Empty -> {
                         val (tituloVacio, textoVacio) = if (tabSeleccionada == 0) {
                             "No tenés trabajos pendientes" to
-                                "Cuando tu supervisor te asigne uno, va a aparecer acá y te llega una notificación."
+                                "Cuando tu supervisor te asigne uno, va a aparecer acá."
                         } else {
                             "No tenés trabajos completados" to
                                 "Todavía no completaste ninguna inspección. Cuando registres un resultado, el trabajo va a aparecer acá."

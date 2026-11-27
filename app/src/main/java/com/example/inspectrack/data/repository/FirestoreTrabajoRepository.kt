@@ -13,6 +13,7 @@ import com.example.inspectrack.domain.repository.AuthRepository
 import com.example.inspectrack.domain.repository.TrabajoRepository
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
@@ -187,11 +188,11 @@ class FirestoreTrabajoRepository(
     private fun observarConsulta(consulta: Query): Flow<List<Trabajo>> = callbackFlow {
         val registro = consulta.addSnapshotListener { snapshot, error ->
             if (error != null) {
-                // Un listener con error ya no recibe más datos. Se muestra la lista vacía y se cierra el
-                // Flow sin excepción, para que la pantalla no se cuelgue ni la app se cierre.
+                // Un listener con error ya no recibe más datos. Se cierra el Flow con una excepción con
+                // un mensaje para el usuario: la pantalla muestra el error con "Reintentar" (y no una
+                // lista vacía, que haría creer que no hay trabajos).
                 Log.e(Firestore.TAG, "Error escuchando trabajos", error)
-                trySend(emptyList())
-                close()
+                close(IllegalStateException(mensajeErrorLectura(error), error))
                 return@addSnapshotListener
             }
             if (snapshot != null) {
@@ -199,5 +200,14 @@ class FirestoreTrabajoRepository(
             }
         }
         awaitClose { registro.remove() }
+    }
+
+    private fun mensajeErrorLectura(error: FirebaseFirestoreException): String = when (error.code) {
+        FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+            "No tenés permiso para ver estos trabajos. Pedile a un administrador que revise tu usuario."
+        FirebaseFirestoreException.Code.UNAVAILABLE,
+        FirebaseFirestoreException.Code.DEADLINE_EXCEEDED ->
+            "No se pudo conectar con el servidor. Revisá tu conexión e intentá de nuevo."
+        else -> "No se pudieron cargar los trabajos. Intentá de nuevo."
     }
 }

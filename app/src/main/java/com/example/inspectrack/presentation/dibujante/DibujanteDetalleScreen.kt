@@ -174,7 +174,7 @@ fun DibujanteDetalleContent(
                 ) {
                     val trabajo = uiState.data.trabajo
                     DatosTrabajo(trabajo)
-                    ResultadoInspector(uiState.data.resultado)
+                    ResultadoInspector(uiState.data.resultado, uiState.data.resultadoBuscado)
                     if (trabajo.estado == EstadoTrabajo.EN_DIBUJO) {
                         FormularioEntrega(
                             cadUrl = cadUrl,
@@ -238,11 +238,15 @@ private fun DatosTrabajo(trabajo: Trabajo) {
 }
 
 @Composable
-private fun ResultadoInspector(resultado: Resultado?) {
+private fun ResultadoInspector(resultado: Resultado?, buscado: Boolean) {
     Seccion(titulo = "Inspección") {
         if (resultado == null) {
             Text(
-                text = "Cargando el resultado del inspector…",
+                text = if (buscado) {
+                    "No se encontró el resultado del inspector."
+                } else {
+                    "Cargando el resultado del inspector…"
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
