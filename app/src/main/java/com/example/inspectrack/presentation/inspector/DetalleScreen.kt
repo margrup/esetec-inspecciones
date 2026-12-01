@@ -1,10 +1,5 @@
 package com.example.inspectrack.presentation.inspector
 
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import androidx.core.net.toUri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,7 +48,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.example.inspectrack.domain.geo.armarConsultaGeocodificacion
 import com.example.inspectrack.domain.model.EstadoTrabajo
 import com.example.inspectrack.domain.model.inspeccionCompletada
 import com.example.inspectrack.domain.model.Resultado
@@ -64,6 +58,8 @@ import com.example.inspectrack.domain.model.urgencia
 import com.example.inspectrack.presentation.UiState
 import com.example.inspectrack.presentation.components.ConnectivityBanner
 import com.example.inspectrack.presentation.components.FotosEvidencia
+import com.example.inspectrack.presentation.components.abrirMapa
+import com.example.inspectrack.presentation.components.llamarTelefono
 import com.example.inspectrack.presentation.components.PrimaryBottomButton
 import com.example.inspectrack.presentation.components.SkeletonCard
 import com.example.inspectrack.presentation.components.ErrorDeCargaMessage
@@ -537,29 +533,6 @@ private val FORMATO_FECHA: DateTimeFormatter =
     DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm").withZone(ZoneId.systemDefault())
 
 private fun formatearFecha(fecha: Instant): String = FORMATO_FECHA.format(fecha)
-
-/** Abre la app de mapas en la dirección. Devuelve false si no hay ninguna app que pueda abrirla. */
-private fun abrirMapa(context: Context, latitud: Double?, longitud: Double?, direccion: String, partido: String?): Boolean {
-    val uri = if (latitud != null && longitud != null) {
-        "geo:$latitud,$longitud?q=$latitud,$longitud(${Uri.encode(direccion)})".toUri()
-    } else {
-        // Sin coordenadas: Maps busca la dirección en texto, con partido y provincia para que no sea ambigua.
-        "geo:0,0?q=${Uri.encode(armarConsultaGeocodificacion(direccion, partido))}".toUri()
-    }
-    return abrirIntent(context, Intent(Intent.ACTION_VIEW, uri))
-}
-
-/** Abre el marcador con el número. Devuelve false si el dispositivo no tiene app de teléfono. */
-private fun llamarTelefono(context: Context, telefono: String): Boolean =
-    abrirIntent(context, Intent(Intent.ACTION_DIAL, "tel:$telefono".toUri()))
-
-/** startActivity sin cerrar la app si no hay quien abra el intent (tablet, emulador sin Maps, etc.). */
-private fun abrirIntent(context: Context, intent: Intent): Boolean = try {
-    context.startActivity(intent)
-    true
-} catch (_: ActivityNotFoundException) {
-    false
-}
 
 // PREVIEWS
 
