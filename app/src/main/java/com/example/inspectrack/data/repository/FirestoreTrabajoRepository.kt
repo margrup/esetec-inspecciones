@@ -124,6 +124,19 @@ class FirestoreTrabajoRepository(
         null
     }
 
+    override fun observar(id: String): Flow<Trabajo?> = callbackFlow {
+        // Sin conexión y sin el documento en la caché, Firestore emite un snapshot que no existe: null.
+        val registro = coleccion.document(id).addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                Log.e(Firestore.TAG, "Error escuchando el trabajo $id", error)
+                close(IllegalStateException(mensajeErrorLectura(error), error))
+                return@addSnapshotListener
+            }
+            trySend(snapshot?.aTrabajo())
+        }
+        awaitClose { registro.remove() }
+    }
+
     override suspend fun obtenerPorPit(nroPit: String): Trabajo? = try {
         val usuario = authRepository.usuarioActual.first()
         if (usuario?.rol == Rol.INSPECTOR) {

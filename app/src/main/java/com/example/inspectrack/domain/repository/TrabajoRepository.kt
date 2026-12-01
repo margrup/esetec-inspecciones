@@ -15,6 +15,14 @@ interface TrabajoRepository {
     fun observarDelInspector(inspectorId: String): Flow<List<Trabajo>>
     fun observarTodos(): Flow<List<Trabajo>>
     suspend fun obtener(id: String): Trabajo?
+
+    /**
+     * Un trabajo en vivo: emite de nuevo cada vez que cambia (por ejemplo, al derivarlo a dibujo) y
+     * null si no existe. Esta versión por defecto, para los repositorios en memoria, filtra la lista.
+     */
+    fun observar(id: String): Flow<Trabajo?> =
+        observarTodos().map { trabajos -> trabajos.find { it.id == id } }
+
     suspend fun obtenerPorPit(nroPit: String): Trabajo?
     suspend fun guardar(trabajo: Trabajo)
 

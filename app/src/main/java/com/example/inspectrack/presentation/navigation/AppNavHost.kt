@@ -40,6 +40,8 @@ import com.example.inspectrack.presentation.supervisor.ImportarScreen
 import com.example.inspectrack.presentation.supervisor.ImportarViewModel
 import com.example.inspectrack.presentation.supervisor.PanelScreen
 import com.example.inspectrack.presentation.supervisor.PanelViewModel
+import com.example.inspectrack.presentation.supervisor.SupervisorDetalleScreen
+import com.example.inspectrack.presentation.supervisor.SupervisorDetalleViewModel
 import kotlinx.coroutines.launch
 
 /** Rutas de la app. Las que llevan `{trabajoId}` reciben el id del trabajo como argumento. */
@@ -52,6 +54,7 @@ object Rutas {
     const val REGISTRAR = "registrar/{trabajoId}"
     const val PANEL = "panel"
     const val IMPORTAR = "importar"
+    const val SUPERVISOR_DETALLE = "panel/detalle/{trabajoId}"
     const val DIBUJANTE_LISTA = "dibujante"
     const val DIBUJANTE_DETALLE = "dibujante/detalle/{trabajoId}"
 
@@ -60,6 +63,7 @@ object Rutas {
     fun detalle(trabajoId: String) = "detalle/$trabajoId"
     fun registrar(trabajoId: String) = "registrar/$trabajoId"
     fun dibujanteDetalle(trabajoId: String) = "dibujante/detalle/$trabajoId"
+    fun supervisorDetalle(trabajoId: String) = "panel/detalle/$trabajoId"
 }
 
 @Composable
@@ -252,7 +256,31 @@ fun AppNavHost(
             PanelScreen(
                 viewModel = vm,
                 onPerfilClick = cerrarSesion,
-                onImportarClick = { navController.navigate(Rutas.IMPORTAR) }
+                onImportarClick = { navController.navigate(Rutas.IMPORTAR) },
+                onTrabajoClick = { trabajoId -> navController.navigate(Rutas.supervisorDetalle(trabajoId)) }
+            )
+        }
+
+        composable(Rutas.SUPERVISOR_DETALLE, arguments = trabajoIdArg) { entry ->
+            val trabajoId = entry.arguments?.getString(Rutas.ARG_TRABAJO_ID).orEmpty()
+            val vm: SupervisorDetalleViewModel = viewModel(
+                factory = ViewModelFactory(container) {
+                    SupervisorDetalleViewModel(
+                        trabajoId,
+                        it.trabajoRepository,
+                        it.resultadoRepository,
+                        it.verHistorialUseCase,
+                        it.authRepository,
+                        it.conectividadRepository,
+                        it.derivarADibujoUseCase,
+                        it.cambiarDibujanteUseCase,
+                        it.cancelarDerivacionUseCase
+                    )
+                }
+            )
+            SupervisorDetalleScreen(
+                viewModel = vm,
+                onBackClick = { navController.popBackStack() }
             )
         }
 
